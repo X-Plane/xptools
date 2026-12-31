@@ -384,7 +384,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
 
 - `GLDraw` runs only from Qt's `paintGL`. `ForceRefresh` and `Update` just ask for a frame, and `SwapBuffer` does nothing.
 - **Qt also paints inside a resize**, in its layout code and before the `XWin` knows its new size. That frame is only
-  cleared, and a real one follows. The same goes for frames before the window is ready.
+  cleared, and a real one follows (`XWinQtCanvas::resizeEvent`, so for each OpenGL widget; test: `noDrawingInLayoutCode`). An `XWinGL` also only clears those before the window is ready.
 - A window has no context of its own until it is shown. `SetGLContext` uses the shared one until then, so constructors can
   load textures.
 - Qt drops the current context at the very end of `~QWidget`, after `destroyed` was sent. So `XWinQtLast`, the first base
@@ -402,8 +402,8 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   - it draws again after a change of scale, and twice after each show (see below);
   - `DrawNothing` fills it with the background of a window, for a `Draw` without anything to show.
 
-  Start the frame with `GUI_GraphState::BeginFrame(w, h, scale)`, as nothing of the last one can be relied on. `Draw` also runs inside `resizeEvent`, in Qt's layout
-  code, so start no event loop in it and change no layout, not even the text of a label.
+  Start the frame with `GUI_GraphState::BeginFrame(w, h, scale)`, as nothing of the last one can be relied on. `Draw` never runs inside `resizeEvent`, but
+  while Qt paints, so change no layout in it, not even the text of a label. An event loop in it, as of an alert, needs what is said above and in `XWin.qt.h`.
 - **A dragged panel gets another system window, and its OpenGL widget was black after that (X11).** With shared contexts Qt drops the widget's texture
   (`WindowAboutToChangeInternal`), but asks for no new frame. It makes the texture in the next paint event, and as it collects the textures of a frame before it sends those events, it shows
   it only in the frame after that. So `XWinQtCanvas::event` asks for two more frames after each show. Tests can only count them (`previewIsDrawnInNewWindow`):
@@ -558,6 +558,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
   a minimum size (`XWin::SetMinContentSize`), or a wide panel leaves nothing of it.
 
 **Layout.** `GetPanelLayout` is Qt's `saveState` with `XWinQtImpl::layout_version`, which also has the strips. The `id` of a panel is its name in there.
+- For Qt a panel at the bottom or top has no left or right, but its button is in one of the strips. So `|id` follows Qt's part for each such panel with its button at the right (decision 345, test: `panelAtTheBottomStays`). An id must have no `|`.
 - **Raise `layout_version` (`XWin.qt.h`) when WED gets another panel or bar**, or an old layout is taken and the new panel gets the width that Qt likes.
 - Qt takes data that is cut off between two of its parts and then forgets panels; `SetPanelLayout` notices and restores the first layout.
 - **One rule for sizes, `XWinQtImpl::SizePanels`.** Each panel has the width and the share of the height that it was added with. The widest one counts for its side; who has no share gets what the

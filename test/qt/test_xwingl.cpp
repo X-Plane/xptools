@@ -4,6 +4,7 @@
 #include "XQtApp.qt.h"
 #include "XQtKeys.qt.h"
 #include "XWin.qt.h"
+#include "XWinQtCanvas.qt.h"
 #include "XMenuModel.h"
 #include "GUI_Defs.h"
 #include "GUI_PixelScale.h"
@@ -11,6 +12,7 @@
 #include <QtTest>
 #include <QApplication>
 #include <QDialog>
+#include <QDockWidget>
 #include <QLabel>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
@@ -637,6 +639,49 @@ private Q_SLOTS:
 	}
 
 	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw
+
+	void noDrawingInLayoutCode()							// Qt draws inside resizeEvent. The drawing of a widget in a panel can run an event loop, for an alert say
+	{
+		struct Canvas : public XWinQtCanvas {
+			bool	in_resize = false;
+			int		resized = 0, inside = 0, draws = 0;
+			QSize	drawn;
+			void	Draw(void) override
+			{
+				if (in_resize) { ++inside; return; }
+				Loop(1);
+				glClearColor(1, 0, 0, 1);
+				glClear(GL_COLOR_BUFFER_BIT);
+				drawn = size();
+				++draws;
+			}
+			void	resizeEvent(QResizeEvent * e) override
+			{
+				in_resize = true;
+				XWinQtCanvas::resizeEvent(e);
+				in_resize = false;
+				resized += isValid() && !e->size().isEmpty();
+			}
+		};
+		GLWin w(kStyle, 500, 400);
+		Canvas * canvas = new Canvas;
+		w.AddPanel("canvas", "Canvas", xwin_panel_left, 150, canvas);
+		w.AddPanel("other", "Other", xwin_panel_left, 150, new QWidget, 0.5);
+		QVERIFY(w.Open());
+		QTRY_VERIFY(canvas->draws > 0);
+		QDockWidget * other = w.mImpl->findChild<QDockWidget *>("other");
+		for (bool shown : { false, true })
+		{
+			QTest::qWait(100);
+			const int height = canvas->height(), draws = canvas->draws;
+			canvas->resized = 0;
+			other->setVisible(shown);
+			QTRY_VERIFY(shown ? canvas->height() < height - 100 : canvas->height() > height + 100);
+			QVERIFY(canvas->resized > 0);
+			QCOMPARE(canvas->inside, 0);
+			QTRY_VERIFY(canvas->draws > draws && canvas->drawn == canvas->size());		// a real frame follows, without anybody asking for it
+		}
+	}
 
 	void nestedLoopInDraw_data()
 	{

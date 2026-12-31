@@ -88,6 +88,8 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			AddFixedBar(const char * id, Qt::ToolBarArea area, QToolBar * bar);		// one that the user can't move or hide
 	QAction *		AddPanelButton(QDockWidget * dock);			// for a new one
 	void			PlaceButton(const Panel& p);				// in the strip at the side of the panel
+	void			PutButton(const Panel& p, bool right);
+	bool			IsAtSide(const Panel& p) const;				// at the left or right, not at the top or bottom
 
 	void			Press(const QPoint& where, Qt::MouseButton inQtButton, int inButton, bool is_double, bool release_lost, quint64 time);
 	void			Move(const QPoint& where);

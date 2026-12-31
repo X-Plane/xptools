@@ -508,16 +508,23 @@ void	XWin::ShowAllPanels(void)
 	im->SettlePanels(true);
 }
 
+// Qt's state, and what it doesn't know: "|id" for each panel at the top or bottom that has its button at the right
 string	XWin::GetPanelLayout(void) const
 {
-	return mImpl->saveState(XWinQtImpl::layout_version).toBase64().toStdString();
+	string layout = mImpl->saveState(XWinQtImpl::layout_version).toBase64().toStdString();
+	for (const XWinQtImpl::Panel& p : mImpl->panels)
+		if (!mImpl->IsAtSide(p) && mImpl->strips[1]->actions().contains(p.button)) layout += "|" + p.dock->objectName().toStdString();
+	return layout;
 }
 
 bool	XWin::SetPanelLayout(const string& layout)
 {
 	XWinQtImpl * im = mImpl;
 	XWinQtKeep keep(im);
-	if (!im->restoreState(QByteArray::fromBase64(QByteArray::fromStdString(layout), QByteArray::AbortOnBase64DecodingErrors), XWinQtImpl::layout_version)) return false;
+	const QStringList parts = QString::fromStdString(layout).split('|');
+	if (!im->restoreState(QByteArray::fromBase64(parts[0].toLatin1(), QByteArray::AbortOnBase64DecodingErrors), XWinQtImpl::layout_version)) return false;
+	for (const XWinQtImpl::Panel& p : im->panels)
+		if (!im->IsAtSide(p)) im->PutButton(p, parts.indexOf(p.dock->objectName(), 1) > 0);
 	// Qt also takes data that ends too early, if that is between two of its parts. It then forgets the panels or bars.
 	bool complete = true;
 	for (const XWinQtImpl::Panel& p : im->panels)	complete &= im->dockWidgetArea(p.dock) != Qt::NoDockWidgetArea;

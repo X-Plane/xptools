@@ -83,18 +83,22 @@ QAction *	XWinQtImpl::AddPanelButton(QDockWidget * dock)
 	return p.button;
 }
 
+bool	XWinQtImpl::IsAtSide(const Panel& p) const
+{
+	const Qt::DockWidgetArea area = dockWidgetArea(p.dock);		// of a closed or floating one: where it was
+	return area == Qt::LeftDockWidgetArea || area == Qt::RightDockWidgetArea;
+}
+
+void	XWinQtImpl::PutButton(const Panel& p, bool right)
+{
+	if (strips[right]->actions().contains(p.button)) return;
+	strips[!right]->removeAction(p.button);
+	strips[right]->addAction(p.button);
+}
+
 void	XWinQtImpl::PlaceButton(const Panel& p)
 {
-	const Qt::DockWidgetArea side = dockWidgetArea(p.dock);		// of a closed or floating one: where it was
-	if (side == Qt::LeftDockWidgetArea || side == Qt::RightDockWidgetArea)		// else it stays where it is
-	{
-		const bool right = side == Qt::RightDockWidgetArea;
-		if (!strips[right]->actions().contains(p.button))
-		{
-			strips[!right]->removeAction(p.button);
-			strips[right]->addAction(p.button);
-		}
-	}
+	if (IsAtSide(p)) PutButton(p, dockWidgetArea(p.dock) == Qt::RightDockWidgetArea);		// else it stays where it is
 	for (QToolBar * strip : strips)
 		strip->setVisible(!strip->actions().isEmpty());
 }

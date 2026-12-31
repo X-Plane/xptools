@@ -515,8 +515,7 @@ at the right side and back; Restore Frames; closing and opening the document wit
 
 - **9, properties:** they become a panel at the right, and the hierarchy moves there with them; `layout_version` goes up again, so stored panel layouts are forgotten once more. The taxi signs get their pictures and their editor in the tree back (126). Nothing yet has
   shown whether `find_strip` in the MCP phases counts right at the right side: it once found 5 buttons for 3. Decide first if the "Texture" tab gets a host for old OpenGL panes or is rewritten (31): it has tools, keys and an undo operation that stays open during a drag. Then the last `GUI_Splitter` and all the width rules in `WED_DocumentWindow` can go.
-- **10, map frame:** a click is slow in large documents because the map walks all objects three times for each redraw; that is 95 % of its time ([punch list](../../bug-punch-list.md)). Tools as `QAction`s could give the letters back in every panel, except where one types. The guard against drawing inside Qt's layout code (`resizeEvent`) is only in `XWinQtGL`: if
-  the map gets an `XWinQtCanvas` of its own, it needs it too. With more than two panels on one side, `AddPanel` shares out the height only between the new one and the last one.
+- **10, map frame:** a click is slow in large documents because the map walks all objects three times for each redraw; that is 95 % of its time ([punch list](../../bug-punch-list.md)). Tools as `QAction`s could give the letters back in every panel, except where one types.
 - **11, cleanup:** also the user manual (its chapter on the hierarchy pane with figure 5, "click twice" to rename, what is "beneath" the hierarchy, the search with points, and all pictures of the window), and a split of `gui-framework.md`, which has more than 700 lines.
 
 Tasks of their own, outside the parts:
@@ -593,7 +592,6 @@ Left open after the final review, by the part that takes them:
     panel is shown (`WidthOnScreen` and `WantedWidth` in `WED_DocumentWindow.cpp`); the width of the properties snaps back;
   - users can notice: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use). Who unticks everything gets the old value back without a hint, as in the old WED;
   - `oldHierarchySplitterStays` waits a fixed time in four places; the name `mMainSplitter2`, as there is no first one any more.
-- **Part 10:** a panel docked at the bottom doesn't keep its side across sessions.
 - **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
 
 In the [punch list](../../bug-punch-list.md): Qt loops

@@ -16475,6 +16475,39 @@ private Q_SLOTS:
 		}
 	}
 
+	void bottomPanelComesBack()								// below the map, with its height, and its button in the strip where it was
+	{
+		NEED_SCREEN(1300, 750);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(1200, 700);
+		Doc doc = NewDoc();
+		QTest::qWait(300);
+		auto button_at = [](const Panels& p) { return p.im->toolBarArea(static_cast<QToolBar *>(StripButtonOf(p.preview)->parentWidget())); };
+		QString made;
+		{
+			const Panels p(doc);
+			const Mover user{ p };
+			user.Move(p.preview, user.Spot(p.preview, p.properties, "below"));
+			QTRY_COMPARE(button_at(p), Qt::RightToolBarArea);
+			user.Move(p.preview, QPoint(ContentRect(p.im).center().x(), ContentRect(p.im).bottom() - 4));
+			VERIFY_PLACES(p.im->dockWidgetArea(p.preview) == Qt::BottomDockWidgetArea && p.preview->y() > ContentRect(p.im).bottom() && p.AllInside());
+			p.im->resizeDocks({ p.preview }, { 170 }, Qt::Vertical);
+			QTRY_COMPARE(p.preview->height(), 170);
+			QTest::qWait(50);
+			made = p.Places();
+		}
+		doc.d->Save();
+		for (int n = 0; n < 2; ++n)
+		{
+			CloseAll();
+			Open(doc);
+			QTest::qWait(300);
+			const Panels p(doc);
+			QCOMPARE(p.Places(), made);
+			QCOMPARE(button_at(p), Qt::RightToolBarArea);
+		}
+	}
+
 	void panelsStayInTheSession_data()
 	{
 		QTest::addColumn<int>("stored");					// 0: a new document

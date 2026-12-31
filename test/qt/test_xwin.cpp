@@ -2915,6 +2915,84 @@ private Q_SLOTS:
 		QVERIFY2(abs(w.Dock("more")->height() - 120) <= 10, qPrintable(QString::number(w.Dock("more")->height())));
 	}
 
+	// A panel at the bottom is there in the next window too, and its button in the strip where it was
+	void panelAtTheBottomStays_data()
+	{
+		QTest::addColumn<bool>("other_side");				// it was docked at the other side before
+		QTest::addColumn<bool>("late");						// the layout comes after the window is on the screen, as in a document
+		QTest::addColumn<QString>("place");
+		for (bool other_side : { false, true })
+			for (bool late : { false, true })
+				for (const char * place : { "docked", "closed", "floating" })
+					QTest::addRow("%s%s, %s", other_side ? "from the other side" : "from its side", late ? ", late" : "", place) << other_side << late << place;
+	}
+	void panelAtTheBottomStays()
+	{
+		QFETCH(bool, other_side);
+		QFETCH(bool, late);
+		QFETCH(QString, place);
+		struct Win : public PanelWin {
+			Win(void)
+			{
+				SetMinContentSize(200, 200);
+				AddPanel("preview", "Preview", xwin_panel_left, 200, new QWidget, 0.4);
+				AddPanel("tree", "Tree", xwin_panel_right, 200, new QWidget);
+			}
+		};
+		const Qt::ToolBarArea strip = other_side ? Qt::RightToolBarArea : Qt::LeftToolBarArea;
+		string layout;
+		QRect at;
+		{
+			Win w;
+			QVERIFY(w.Open());
+			const string first = w.GetPanelLayout();
+			QDockWidget * dock = w.Dock("preview");
+			if (other_side) w.mImpl->addDockWidget(Qt::RightDockWidgetArea, dock);
+			QTRY_COMPARE(w.Strip("preview"), strip);
+			w.mImpl->addDockWidget(Qt::BottomDockWidgetArea, dock);
+			w.mImpl->resizeDocks({ dock }, { 170 }, Qt::Vertical);
+			QTRY_COMPARE(dock->height(), 170);
+			QVERIFY(dock->y() > w.Dock()->geometry().bottom());
+			at = dock->geometry();
+			if (place == "closed") dock->close();
+			if (place == "floating") dock->setFloating(true);
+			QTest::qWait(50);
+			QCOMPARE(w.Strip("preview"), strip);
+			layout = w.GetPanelLayout();
+			w.ShowAllPanels();								// and in the same window
+			QTRY_COMPARE(w.Strip("preview"), Qt::LeftToolBarArea);
+			QVERIFY(w.SetPanelLayout(layout));
+			QTRY_COMPARE(w.Strip("preview"), strip);
+			QVERIFY(w.SetPanelLayout(first));
+			QTRY_COMPARE(w.Strip("preview"), Qt::LeftToolBarArea);
+		}
+		Win next;
+		if (late) QVERIFY(next.Open());
+		QVERIFY(next.SetPanelLayout(layout));
+		if (!late) QVERIFY(next.Open());
+		QDockWidget * dock = next.Dock("preview");
+		QCOMPARE(next.Side("preview"), Qt::BottomDockWidgetArea);
+		QCOMPARE(dock->isVisible(), place != "closed");
+		QCOMPARE(dock->isFloating(), place == "floating");
+		if (place == "docked") QTRY_COMPARE(dock->geometry(), at);
+		QTRY_COMPARE(next.Strip("preview"), strip);
+		QCOMPARE(next.Strip("tree"), Qt::RightToolBarArea);
+		QCOMPARE(next.Strip(), Qt::LeftToolBarArea);
+		QCOMPARE(QString::fromStdString(next.GetPanelLayout()).section('|', 1), QString(other_side ? "preview" : ""));
+	}
+
+	void threePanelsShareTheHeight()						// the third takes its part from both
+	{
+		struct Win : public TestWin { Win() : TestWin(kStyle, 1, 800, 600) { } } w;
+		for (const char * id : { "a", "b" }) w.AddPanel(id, id, xwin_panel_right, 200, new QWidget);
+		w.AddPanel("c", "c", xwin_panel_right, 200, new QWidget, 200. / 600);
+		QVERIFY(w.Open());
+		QTest::qWait(50);
+		QList<int> heights;
+		for (const char * id : { "a", "b", "c" }) heights << w.mImpl->findChild<QDockWidget *>(id)->height();
+		QVERIFY2(abs(heights[2] - 200) <= 10 && abs(heights[0] - heights[1]) <= 5, QTest::toString(heights));
+	}
+
 	void panelBehindNothing()
 	{
 #if DEV
