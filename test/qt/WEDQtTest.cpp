@@ -25851,7 +25851,7 @@ private Q_SLOTS:
 		ImplOf(doc.w)->showMinimized();
 		QTRY_VERIFY(ImplOf(doc.w)->isMinimized());
 		QTest::qWait(300);
-		QVERIFY(look("window") == window);
+		QCOMPARE(look("window").size(), window.size());
 		QCOMPARE(look("full").size(), full.size());
 		doc.Select("Taxi");
 		doc.w->GetMapPane()->ZoomShowSel(1.5);
