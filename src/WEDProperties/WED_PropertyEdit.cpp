@@ -143,7 +143,7 @@ void	WED_AfterWriting(std::function<void(void)> then, bool first)
 
 struct Writing {
 	Writing()	{ sWriting = true; }
-	~Writing()	{ sWriting = false; sAfterWriting.clear(); }
+	~Writing()	{ sWriting = false; sAfterWriting.clear(); }		// not empty only after an exception. WED doesn't survive that, only the test writeEndsWithException.
 };
 
 static bool	IsNone(const PropertyVal_t& val)

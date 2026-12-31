@@ -725,7 +725,7 @@ void	WED_HierarchyPanel::ReceiveMessage(
 	if (WED_IsWriting())									// a name of ours, or something in another view
 	{
 		mMissed |= inParam;
-		// One for each message. The first one that runs does it all.
+		// One for each message, as those before can be gone (see ~Writing). The first one that runs does it all.
 		WED_AfterWriting([this, alive = QPointer<QObject>(mWidgets->focus.get())]
 		{
 			if (alive && mMissed) ReceiveMessage(mArchive, msg_ArchiveChanged, 0);
