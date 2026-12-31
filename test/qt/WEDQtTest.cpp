@@ -13028,7 +13028,7 @@ private Q_SLOTS:
 		QVERIFY(Write(dir.filePath("picture"), content));
 		ImageInfo info = { };
 		const int error = LoadBitmapFromAnyFile(dir.filePath("picture").toUtf8(), &info);
-		const long pixels = info.width * info.height;
+		const long pixels = error ? 0 : info.width * info.height;
 		if (!error) DestroyBitmap(&info);
 		QCOMPARE(error == 0, size > 0);
 		if (size) QCOMPARE(int(pixels), size);
