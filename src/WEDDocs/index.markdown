@@ -70,7 +70,7 @@ To use WorldEditor, do the following:
 
 ![WED first start](images/New_20/Uninitialized.png)
 
-<p class="cap"><strong>Figure 1</strong>: A first launch of WorldEditor. The picture is from an older version; now there is only the button "Choose X-Plane Folder..." until a folder is chosen.</p>
+<p class="cap"><strong>Figure 1</strong>: A first launch of WorldEditor</p>
 
 WED will verify the selected folder as a valid X‑Plane installation by testing for the presence of the "Resources/default scenery/" and "Custom Scenery/" folders inside that location. After that the list of your scenery packages appears, and WED is ready to be used.
 For users with multiple X-Plane installations, WED can be switched to work with any of those: close all scenery packages first, then click **Choose X-Plane Folder...** at the top right of the package list. The button is disabled as long as a package is open.
@@ -92,7 +92,7 @@ But WorldEditor does not directly edit these files. It rather stores scenery des
 
 WED's own database has the advantage of letting WED save scenery information that isn't normally present in a scenery package: hierarchy information, object names, and window positions. However, it has a few major impacts on your work:
 
-1.  You must "export" your scenery pack to create the scenery files readable by X-Plane before you can see the results in X-Plane. This is different and separate from "saveing" a scenery to WED own files. Saving won't create X-Plane scenery. To export a scenery pack, open the File menu and click **Export Scenery Pack**, or press Ctrl+B on the keyboard (Command+B on a Mac).  In addition, you can export directly to the Airport Scenery Gateway. We discuss this more in the section [Exporting the Scenery][16].
+1.  You must "export" your scenery pack to create the scenery files readable by X-Plane before you can see the results in X-Plane. This is different and separate from "saveing" a scenery to WED own files. Saving won't create X-Plane scenery. To export a scenery pack, open the File menu and click **Export Airport to X-Plane**, or press Ctrl+B on the keyboard (Command+B on a Mac).  In addition, you can export directly to the Airport Scenery Gateway. We discuss this more in the section [Exporting the Scenery][16].
 
 2.  Exporting scenery does a "compile" of your scenery pack with WED's latest work---this can overwrite and destroy existing scenery if you already have a package in your Custom Scenery folder with the same name (e.g., if you have previously exported this scenery package).
 
@@ -100,7 +100,7 @@ WED's own database has the advantage of letting WED save scenery information tha
 
 4.  WED can create sceneries for many different X-Plane versions, as well as for upload to the Airport Scenery gateway. All of these purposes impose different requirements on scenery. WED has to be specifically told for which target the scenery is intended for, which is done by setting the "Export target" in the "File" menu accordingly. When the export target is set to older X-Plane versions, any features in the scenery only understood by newer X-Plane versions are _not_ exported, to keep the resulting scenery compatible with those X-Plane versions. Additional rules apply to sceneries intended for uploads to the Airport Scenery Gateway.  
 
-	The **Validate** command, which you can access either through the file 	menu, or by pressing Shift-Ctrl-V on the keyboard (Shift-Command-V on a 	Mac) checks the WED file based on the current export target.
+	The **Validate** command, which you can access either through the file menu, or by pressing Ctrl+Shift+V on the keyboard (Command+Shift+V on a Mac) checks the WED file based on the current export target.
 
 	Note that the export target of "Gateway" is special: these sceneries are always intended and exported for the latest version of X-Plane supported by your WED version and are subject to additional validation checks only applicable for sceneries intended for upload to the Airport Scenery Gateway. If you intend to crate scenery for puposes other than uploading to the gateway, so not select the gateway as export target. But rather select the specific X-Plane version the scenery is intended for. 
 
@@ -140,17 +140,17 @@ The line above the list shows the version information from the last time X-Plane
 
 ### The WED Scenery Editing Window ###
 
-<img id="wedwindow" src="images/New_20/MapWindow.jpg" alt="WED Window" style="min-width:1000px; max-width=1000px" height="599px" usemap="#wedwindowareas">
+<img id="wedwindow" src="images/New_20/MapWindow.png" alt="WED Window" style="min-width:1000px; max-width:1000px" height="586px" usemap="#wedwindowareas">
 
 <map name="wedwindowareas">
-  <area shape="rect" coords="  0, 60,240,350" title="Library Pane" href="#thelibrarypane">
-  <area shape="rect" coords="  0,370,240,599" title="Library Preview Pane" href="#thelibrarypreviewpane">
-  <area shape="rect" coords="255, 60,325,599" title="Toolbar" href="#thetoolbar">
-  <area shape="rect" coords="  0,  0,500, 50" title="Tool Defaults" href="#thetooldefaultspane">
-  <area shape="rect" coords="340, 60,740,599" title="Map Pane" href="#themappane">
-  <area shape="rect" coords="760, 60,999,260" title="Hierachy Pane" href="#thehierarchypane">
-  <area shape="rect" coords="760,320,999,599" title="Attributes Pane" href="#theattributespane">
-  <area shape="rect" coords="760,270,999,310" title="Editing Tabs" href="#theeditingtabs">
+  <area shape="rect" coords=" 23, 42,242,370" title="Library Pane" href="#thelibrarypane">
+  <area shape="rect" coords=" 23,373,242,586" title="Library Preview Pane" href="#thelibrarypreviewpane">
+  <area shape="rect" coords="245, 42,296,586" title="Toolbar" href="#thetoolbar">
+  <area shape="rect" coords="  0, 18,1000, 41" title="Tool Defaults" href="#thetooldefaultspane">
+  <area shape="rect" coords="297, 42,622,586" title="Map Pane" href="#themappane">
+  <area shape="rect" coords="628, 42,975,194" title="Hierarchy Pane" href="#thehierarchypane">
+  <area shape="rect" coords="628,246,975,586" title="Attributes Pane" href="#theattributespane">
+  <area shape="rect" coords="628,218,975,245" title="Editing Tabs" href="#theeditingtabs">
 </map>
 
 <p class="cap"><strong>Figure 3</strong>: A typical WorldEditor window, click on the image for more information</p>
@@ -158,15 +158,15 @@ The line above the list shows the version information from the last time X-Plane
 1. Library Pane - items available for placing in the scenery
 2. Library Preview Pane - preview of item selected in Library pane
 3. Toolbar
-4. Tool Defaults
+4. Tool Defaults - settings of the current tool
 5. Map Pane
-6. Hierachy Pane - items already placed in scenery
-7. Attributes Pane - properties of items selected in the Map / Hierachy pane
-8. Editing Tabs
+6. Hierarchy Pane - items already placed in scenery
+7. Attributes Pane - properties of items selected in the Map / Hierarchy pane
+8. Editing Tabs - choose what the map shows
 
-All panes are user adjustable in size by dragging the dividers in between them. The library with its preview, the hierarchy and the properties (labeled 1+2 and 6-8 in [Figure 3](#wedwindow)) are panels: drag one by its title to another side of the window, onto another panel to have both behind tabs, to an edge of another panel to have it beside, above or below that one, or out of the window.
+All panes are user adjustable in size by dragging the dividers in between them. The library, its preview, the hierarchy and the properties (labeled 1, 2, 6 and 7+8 in [Figure 3](#wedwindow)) are panels: drag one by its title to another side of the window, onto another panel to have both behind tabs, to an edge of another panel to have it beside, above or below that one, or out of the window.
 
-To get more room for the map, hide a panel with the button in its title or with its button in the strip at the edge of the window. The button in the strip shows it again. "Restore Frames" in the View menu shows all panels again, at the place where they were at first and with sizes for the window as it is now.
+To get more room for the map, hide a panel with the cross in its title or with its button in the strip at the edge of the window. The button in the strip shows it again. The other button in the title takes the panel out of the window, or puts it back. WED remembers the arrangement of the panels, for all scenery packages. "Restore Frames" in the View menu shows all panels again, at the place where they were at first and with sizes for the window as it is now.
 
 Press Escape in a panel to go back to the map, so that the keys of its tools work again. If you are editing a value or a name, or a list is open, the first Escape only drops that change or closes the list. In a "Search" field with text the first one clears the text.
 
@@ -174,20 +174,24 @@ Press Escape in a panel to go back to the map, so that the keys of its tools wor
 
 The map pane, numbered 5 in [Figure 3](#wedwindow) above, takes up the largest portion of the window by default. This is the pane that gives a top-down view of the scenery package as it stands. By mousing over the map pane and scrolling with your mouse, you can zoom in or out (note that the zoom will center around wherever your mouse is located---if you place it in the bottom right and scroll up, you will zoom in _toward_ the bottom right of the window).
 
-You can pan around in the map pane around by dragging it with the mouse while holding down the *right* mouse key.
+You can pan around in the map pane by dragging it with the mouse while holding down the *right* mouse button. On a Mac, you can also hold down the Control key and drag.
 
 If you ever lose your place in this view, you can click View from the menu and select Zoom World (to zoom out to where you can see the whole planet) or Zoom Package (to fit the view to the scenery package itself).
 
 In this pane, you can visually add, move, and remove elements from the scenery package. The effect of clicking on an element in the map pane depends on what tool is selected in the toolbar.
 
-In the right top corner of the map pane is a set of buttons to "tilt" the map pane, i.e. show the 3D elements viewed from an oblique angle. This is also known as a "birds eye view" and it allows to see the vertical walls of buildings and get a sense of the height of items.
+In the right top corner of the map pane are four arrow buttons to "tilt" the map pane, i.e. show the 3D elements viewed from an oblique angle. This is also known as a "birds eye view" and it allows to see the vertical walls of buildings and get a sense of the height of items. Click an arrow to tilt the view in that direction. Click it again to look straight down.
 
 ### The Toolbar ###
 
-The toolbar, numbered 3 in [Figure 3](#wedwindow) above and seen in [Figure 4][23] below to the right, selects the "tool" currently in use. Different tools are able to modify different types of things in the map pane. These are as follows:
+The toolbar, numbered 3 in [Figure 3](#wedwindow) above and seen in [Figure 4][23] below to the right, selects the "tool" currently in use. Different tools are able to modify different types of things in the map pane. The button of the current tool is marked, and the name of the tool is shown in the upper left of the map. Point at a button to see the name of its tool, and its shortcut key if it has one. If the window is too low for all tools, turn the mouse wheel over the toolbar to get to the others.
+
+The shortcut keys work while the map has the keyboard. If you have just used one of the panels, press Escape first.
+
+The tools are as follows:
 
 <div class="floatRight" style="width:170px">
-<img src="images/New_20/map_tools.jpg" alt="The toolbar" width="158px" class="aligncenter" id="figtoolbar"><br>
+<img src="images/New_20/map_tools.png" alt="The toolbar" width="158px" class="aligncenter" id="figtoolbar"><br>
 <p class="cap text_left"><strong>Figure 4</strong>: The tools in the toolbar, numbered in correspondance with the list to the left</p>
 </div>
 
@@ -242,13 +246,13 @@ The toolbar, numbered 3 in [Figure 3](#wedwindow) above and seen in [Figure 4][2
 10. **Sign tool** Shortcut key: **g**  
     Places 3D run- or taxiway signs.
 
-11. **Airport beacon tool**  
+11. **Airport beacon tool** Shortcut key: **e**  
     Places the rotating airport beacon.
 
-12. **Windsock tool**  
+12. **Windsock tool** Shortcut key: **w**  
     Places windsocks.
 
-13. **Tower viewpoint tool**  
+13. **Tower viewpoint tool** Shortcut key: **a**  
     Used to set control tower viewpoints (the point from which users in
     X‑Plane will see their aircraft when they select the Tower Viewpoint
     from the View menu).
@@ -259,7 +263,7 @@ The toolbar, numbered 3 in [Figure 3](#wedwindow) above and seen in [Figure 4][2
     "Draw parked aircraft" simulator feature to show aircraft parked
     permanently on the ground.
 
-15. **Boundary tool**  
+15. **Boundary tool** Shortcut key: **b**  
     Creates boundaries around airports. These do not immediately create
     visible changes in sceneries, but define the area that will be kept free
     of 3D autogen in *future* base mesh sceneries.
@@ -271,18 +275,18 @@ The toolbar, numbered 3 in [Figure 3](#wedwindow) above and seen in [Figure 4][2
     * directing AI aircraft between parking positions and the runway
     * ground service vehicles moving on the airport
 
-17. **Facade tool**  
-    Used to draw facade boundaries (from `.fac` files) using Bezier
-    curves. For more information on facades, see the section [Adding
-    Facades](#addingfacades) later in this manual.
-
-18. **Object tool**   
+17. **Object tool**  
     Places an object (a `.obj` art asset or `.agp` group of art assets)
     of the type currently selected in the library pane (numbered 1
     in [Figure 3](#wedwindow) and described [below](#thelibrarypane)).
     For more information on objects, see the section [Adding Objects and
     Auto-Generating Scenes](#addingobjectsandauto-generatingscenes)
     later in this manual.
+
+18. **Facade tool**  
+    Used to draw facade boundaries (from `.fac` files) using Bezier
+    curves. For more information on facades, see the section [Adding
+    Facades](#addingfacades) later in this manual.
 
 19. **Forest tool**  
     Used to draw forested regions, which may be filled with trees in
@@ -307,45 +311,68 @@ The toolbar, numbered 3 in [Figure 3](#wedwindow) above and seen in [Figure 4][2
     Used to draw “exclusion zones,” which are lat-lon rectangles that
     prevent elements of lower-priority tiles (e.g., X-Plane’s
     autogenerated cities or forests) from being loaded in the area.
-    Excluded types must be selected from the drop down menu. For
+    Tick the types to exclude in the settings of the tool. For
     example, if an overlay tile contained placements for custom
     buildings for Manhattan, the author would also create an exclusion
-    zone around Manhattan and select “Objects” from Exclusions menu to
+    zone around Manhattan and tick “Objects” in the Exclusions list to
     prevent the default buildings (that ship with X-Plane) from
     appearing there.
 
-24. **Truck Parking tool**  
+24. **Exclusion polygon tool**  
+    Used like the exclusion tool, but for an area of any shape. Click to
+    place each corner.
+
+25. **Truck Parking tool**  
     Used to place location where ground service vehicle are parked while
     waiting to calls to service aircraft.
 
-25. **Truck Destination tool**  
+26. **Truck Destination tool**  
     Used to place desination to create additional random ground service
     vehicle movements, aka "joyrides".
 
-25. **Autogen Polygon tool**  
+27. **Road tool**  
+    Used to draw roads, railroads and power lines. The type is chosen in the
+    settings of the tool.
+
+28. **Autogen Polygon tool**  
     Used to place polygon creating autogen buildings (from .ags and .agb art assets)
     There are currently no such assets provided for 3rd party scenery design.   
+
+29. **Shape tool**  
+    Used to draw lines and outlines that X-Plane does not show. When the scenery
+    is exported, WED writes them to the files `doc.kml` and `doc.osm` in the
+    scenery pack, for use in other programs.
 
 
 For more detail on the tools described above, see the chapter [Editing Using the Map Tools][29].
 
 ### The Tool Defaults Pane ###
 
-Numbered 4 in [Figure 3](#wedwindow), the tool defaults pane changes the settings for the currently selected tool. The available settings vary by the tool. For instance, the vertex tool's only option is whether or not to snap to vertices (that is, to "jump" to existing points when dragging some vertex). The runway tool, on the other hand, can specify the runway's surface and shoulder material (concrete, grass, snow, etc.), the roughness of the runway, the presence of centerline lights, and so on. For many tools, you can change the default resource by selecting that tool, then clicking an asset in the library pane (described [below][31]) that is usable by that tool.
+Numbered 4 in [Figure 3](#wedwindow), the tool defaults pane is the bar at the top of the window. It changes the settings for the currently selected tool. The available settings vary by the tool. For instance, the vertex tool has only two: whether or not to snap to vertices (that is, to "jump" to existing points when dragging some vertex), and whether to show the numbers of the nodes. The runway tool, on the other hand, can specify the runway's surface and shoulder material (concrete, grass, snow, etc.), the roughness of the runway, the presence of centerline lights, and so on. For many tools, you can change the default resource by selecting that tool, then clicking an asset in the library pane (described [below][31]) that is usable by that tool.
 
-Before using any tool, set up the preferences first and you won't have to edit later.  When you change the defaults for a tool, WED will remember those changes so that the next time you use the tool, it will be set up the same way. This saves time when drawing many similar types of things.
+Before using any tool, set up the preferences first and you won't have to edit later.  When you change the defaults for a tool, WED will remember those changes so that the next time you use the tool, it will be set up the same way. This saves time when drawing many similar types of things. These settings are not part of the scenery, so Undo does not change them.
+
+The names of some settings are short. Point at one to see what it stands for. Where several choices are possible at once, a click on the setting opens a list: tick all that you want, then press Return or click elsewhere.
+
+If the window is too narrow for all settings, a button ">>" appears at the right end of the bar. Click it to see the others.
+
+After you press Return or Escape in a setting, or pick something from its list, the map has the keyboard again.
 
 ### The Library Pane ###
 
 The library pane, numbered 1 in [Figure 3](#wedwindow), displays art assets currently available for inclusion in the scenery. Here, you can browse through the files in the X-Plane library using their virtual paths. (For our purposes, a full understanding of the library system is not required, but for further reading, see the appendix [About the X-Plane Library System][33].) Selecting an asset will also select an appropriate tool---for instance, if you select a `.obj` file, the object tool will become active, and if you select a `.for` file, the forest tool will become active.
 
-If you are looking for a specific asset, you can search the library using the "Filter" & "Choose Pack" boxes at the top of the pane. Click the "Choose Pack" box to display a drop down list of available library packs, and select the pack you'd like to search within.  Next, type a search term in the "filter" box to see all available objects within the pack that include that term. For instance, if you were looking for a specific ATC tower, you might type "control\_tower," with the "airport scenery" pack selected.  The library pane would show the Classic\_Tower\_1 object, among others. 
+The assets are shown as a tree of folders. "Local" has the files in your own scenery package, "Library" those of the libraries. Click the triangle in front of a folder, or double-click the folder, to open it. You can also use the arrow keys, or type the first letters of a name to jump to it.
 
-You may also search the library using the special search operators `$` and `^`. `$` is an end-of-line indicator, while `^` goes at the beginning of a search. For example, searching for "Yellow" in the hierarchy search pane would return results with that word *anywhere* in the name or attribute. Searching for "Yellow$" on the other hand would only match items *ending* in "Yellow," while searching "^Yellow" would match anything *starting* with "Yellow."
+If you are looking for a specific asset, you can search the library using the "Search" field and the list of libraries below it, at the top of the pane. Click the list to see the available library packs, and select the pack you'd like to search within. "Laminar Library" has everything that comes with X-Plane, "Newly Released Items" only what is new in it, and "All Libraries" also what others have made. Next, type a search term in the "Search" field to see all available objects within the pack that include that term. For instance, if you were looking for a specific ATC tower, you might type "control\_tower," with "Laminar Library" selected. The library pane would show the Classic\_Tower\_1 object, among others. If you type several words, you see everything that matches any of them. The search looks at the whole path, so it also finds everything in a folder whose name matches. To end the search, clear the field with the button at its right end, or press Escape in it.
+
+Marks at the right of a name tell that an asset changes with the season, with the region or at random ("VAR"), or that a custom library modifies it. Point at a mark to see what it means.
 
 ### The Library Preview Pane ###
 
-The library preview pane, numbered 2 in [Figure 3](#wedwindow), shows an accurate, real-time preview of some (but not all) art assets. When you select a `.pol` file in the library pane, the pane will be filled with the texture defined by that polygon asset. When you select a '.lin', '.for', `.obj` or `.agp` file in the library pane, a 3-D preview of the object or scene will appear in the preview pane. By clicking and dragging this preview, you can change your perspective, and you can zoom in using the scroll wheel on your mouse.
+The library preview pane, numbered 2 in [Figure 3](#wedwindow), shows an accurate, real-time preview of some (but not all) art assets. When you select a `.pol` file in the library pane, the pane will be filled with the texture defined by that polygon asset. When you select a '.lin', '.for', `.obj` or `.agp` file in the library pane, a 3-D preview of the object or scene will appear in the preview pane. By clicking and dragging this preview, you can change your perspective, and you can zoom in using the scroll wheel on your mouse. Below the picture is some information about the asset, such as its size.
+
+When you select a folder in the library pane, you see small pictures of the assets in it. Click one to select that asset.
 
 Rotate the preview object to see all wall types available for the facade.
 This works even if there are more than 4 wall types-just keep spinning !
@@ -354,25 +381,35 @@ of any given wall. Drag the mouse holding the right button (as opposed
 to the left button, which is used to rotate the object) to change the
 height and width of the preview object and note the changes in appearance.
 
-If there is  more than one variant of the .fac file, you can also use the button in the preview pane to toggle through the options. Keep in mind that X-Plane will select one at random every time scenery is loaded--there is no way to specify a variant the simulator should always use, so make sure your scenery design looks acceptable with _any_ of these variants.
+If there is  more than one variant of the .fac file, you can also use the button at the top right of the preview to go through the options. It shows which one you see, for example "1/3". Keep in mind that X-Plane will select one at random every time scenery is loaded--there is no way to specify a variant the simulator should always use, so make sure your scenery design looks acceptable with _any_ of these variants. The same button is there for objects with more than one variant, and for forests with 3D trees, to change between 2D and 3D.
 
 ### The Hierarchy Pane ###
 
-![The hierarchy pane in WED](http://www.x-plane.com/images/WED/intro/hierarchy.jpg)
+![The hierarchy pane in WED](images/intro/hierarchy.png)
 
-<p class="cap"><strong>Figure 5</strong>: The hierarchy pane in WED</p>
+<p class="cap" id="hierarchy"><strong>Figure 5</strong>: The hierarchy pane in WED</p>
 
 The hierarchy pane, numbered 6 in [Figure 3](#wedwindow) and shown enlarged in [Figure 5][36], shows every element currently in the scenery package.
 
-Using this pane, you can select an element or group by clicking on it. This will highlight that element in both the hierarchy and map panes. By double-clicking on an entity in the hierarchy, you can rename it.
+Using this pane, you can select an element or group by clicking on it. This will highlight that element in both the hierarchy and map panes. Hold Shift or Ctrl (Command on a Mac) and click to select several. By double-clicking on an entity in the hierarchy, or by pressing F2 (Return on a Mac), you can rename it. Press Return to keep the new name, Tab to go on with the name in the next line, or Escape to keep the old one.
+
+Click the triangle in front of a group to open or close it, or use the Right and Left arrow keys. Click with the right mouse button and choose **Expand All** or **Collapse All** to open or close all groups.
+
+While the hierarchy pane has the keyboard, typing the first letters of a name selects the next element with that name. So press Escape before you use the shortcut key of a tool.
+
+To find an element, type a part of its name in the "Search" field at the top of the pane. Only the elements that match are listed, together with the groups that they are in. The search also looks at the resource that an element uses, such as the path of an object or the type of a line. To find only the elements with exactly one resource, put `^` in front of its name and `$` behind it: "^Red Line$" finds lines of the type "Red Line," but not those of the type "Wide Red Line." Clear the field, or press Escape in it, to see everything again.
 
 By clicking and dragging an entity in this pane, you can change the order in which objects are drawn: objects and groups higher in the hierarchy will be drawn on top of those lower in the hierarchy whenever they overlap. For instance, in [Figure 5][37], the "Runways" group is higher than the "Taxiways and Tarmac" group, so all elements within "Runways" will be drawn over elements contained in "Taxiways and Tarmac" _if_ they happen to overlap.
 
+A line shows where the entity will go. Drop it on a group to put it in there. If you wait over a closed group, it opens. All selected entities move together. The elements of an airport can not be dropped below the last line, or below something that is in no airport, so that they do not leave their airport by mistake. If you want to take them out, drop them at the upper edge of the line of the airport.
+
 To place one or more entities in a group, select them and press Ctrl+G on the keyboard (Command+G on Macs), or select Group from the Edit menu. To ungroup elements (that is, remove a group, leaving all entities the group previously contained at the same "level" as the group was), select a group label and press Ctrl+Shift+G (Command+Shift+G on Macs), or select Ungroup from the Edit menu.
 
-By clicking the lock icon, you can lock an element or group to prevent further visual editing. Note that is applies only to editing within the map pane; changing the element's properties in the editing tabs (beneath the hierarchy pane, described [below](#theeditingtabs) is still possible. Note also that this property applies recursively: if a group in which an element resides is locked, that element will also be locked.
+By clicking the lock icon, you can lock an element or group to prevent further visual editing. Note that it applies only to editing within the map pane; changing the element's properties in the editing tabs (beneath the hierarchy pane, described [below](#theeditingtabs)) is still possible. Note also that this property applies recursively: if a group in which an element resides is locked, that element will also be locked.
 
-Next to the lock icon is an icon that looks like an eye. This toggles the visibility of an element or group. Invisible elements will not be exported for use in X-Plane, and will of course not be visible in the map pane.
+Next to the lock icon is an icon that looks like an eye. This toggles the visibility of an element or group. Invisible elements will not be exported for use in X-Plane, and will of course not be visible in the map pane. The eye of an invisible element is crossed out. If an element is only locked or invisible because its group is, its icon is paler.
+
+To lock or hide several elements at once, select them, then hold Ctrl or Alt (Command or Option on a Mac) and click the icon of one of them.
 
 To delete entities, select them in the hierarchy and press the Backspace or Delete key on the keyboard, or select Clear from the Edit menu.
 
@@ -380,33 +417,41 @@ To delete entities, select them in the hierarchy and press the Backspace or Dele
 
 ![The editing tabs in WED](images/intro/editing_tabs.png)
 
-<p class="cap"><strong>Figure 6</strong>: The editing tabs and attributes pane in WED</p>
+<p class="cap" id="editing"><strong>Figure 6</strong>: The editing tabs and attributes pane in WED</p>
 
-The attributes pane, numbered 7 in [Figure 3](#wedwindow) and seen in [Figure 6][40], contains a number of editing tabs, which allow for editing of elements based on their type. The first tab, labeled Selection, shows in full detail whatever scenery element is currently selected. Because of this, it changes the properties displayed in order to match the currently selected element.
+The attributes pane, numbered 7 in [Figure 3](#wedwindow) and seen in [Figure 6][40], is the lower part of the panel "Properties." It shows in full detail whatever scenery elements are currently selected. Because of this, it changes the properties displayed in order to match the currently selected elements. If several elements are selected, each has a column of its own.
+
+To change a property, click its value, or go there with the arrow keys and press F2 (Return on a Mac) or start typing. Press Return to save the new value, or Escape to keep the old one. A click elsewhere saves it too. A property that is only on or off has a check box. Values in a paler color can not be changed here.
 
 A property with a small arrow at its right has a list of choices. Click it to open the list, or go there with the arrow keys and press Return, Space, F4 or Alt+Down (Option+Down on a Mac). In the list, the arrow keys and letters mark a choice, Return picks it, and Escape closes the list without a change.
+
+Some properties, such as the equipment types of a ramp start, can have several choices at once. Their list has check boxes: tick all that you want, then press Return or click elsewhere to save them. Escape drops the changes.
+
+To give a value to all selected elements that have this property, hold Ctrl or Alt (Command or Option on a Mac) while you press Return, click a check box, or pick a choice from a list. Or click the value with the right mouse button and choose **Copy to All Selected Objects**. Where several choices are possible at once, all elements then have the same ones: choices that only the others had are gone. Undo takes all of it back in one step.
 
 The Tab key goes from the properties to the next part of the window, and Shift+Tab goes back. While you are typing a value, Tab goes to the next property instead.
 
 ### The Editing Tabs ###
 
-The tabs numbered 8 [Figure 3](#wedwindow) reduce clutter by selectively limiting the visible entities in the map pane. They also lock the hidden objects so they cannot be moved on the map by mistake when in a tab mode.
+The tabs numbered 8 in [Figure 3](#wedwindow) reduce clutter by selectively limiting the visible entities in the map pane. They also lock the hidden objects so they cannot be moved on the map by mistake when in a tab mode. Point at a tab to see its full name. The same modes are in the View menu under **Map Mode**, and in all of them but Selection, the upper left of the map tells which one is on.
+
+All tabs except Texture show the properties of the selected elements below them.
 
 The Selection tab makes all types of scenery items selectable and shows everything, except for some clearances around ATC routes and road networks.
 
-The Pavement tab allows you to access only the underlying ground cover of the airport, with other details removed. Only runways, taxiways, draped polygons and orthophotos are unlocked and visible in this mode.
+The Pavement tab allows you to access only the underlying ground cover of the airport, with other details removed. Only runways, taxiways, helipads, draped polygons and orthophotos are unlocked and visible in this mode.
 
-The Taxi Routes tab allows you to easily edit ATC operations at an airport. Only ramp starts and ATC taxi routes are unlocked, but most pavement, such as taxiways, runways, facades, and orthophotos are visible but locked from editing.
+The Taxi tab (Taxi Routes) allows you to easily edit ATC operations at an airport. Only ramp starts, taxi routes, truck parking locations and truck destinations are unlocked, but most pavement, such as taxiways, runways, and orthophotos, as well as lines, roads, facades and objects are visible but locked from editing.
 
-The Lights and Markings tab allows editing of non-sign details on top of base pavements. Line and string files, taxiway lines, light fixtures and windsocks are unlocked in this mode, with underlying pavement visible but locked.
+The Lights tab (Lights and Markings) allows editing of non-sign details on top of base pavements. Line and string files, taxiway lines, light fixtures and windsocks are unlocked in this mode, with underlying pavement visible but locked.
 
-The 3D Objects tab allows you to edit 3D clutter and buildings, such as facades, forests, and objects. Underlying pavement is visible but locked again in this mode.
+The 3D tab (3D Objects) allows you to edit 3D clutter and buildings, such as facades, forests, and objects, as well as truck parking locations. Underlying pavement is visible but locked again in this mode.
 
-The Exclusion and Boundary tab allows fine editing of exclusion zones and airport boundaries, with most airport features visible but locked in this mode.
+The Exclusion tab (Exclusions and Boundaries) allows fine editing of exclusion zones and airport boundaries, with most airport features visible but locked in this mode.
 
-The Texture tab is for texture mapping a custom draped polygon file named "Draped Orthophoto." To add these to the scenery, select a .pol file in the library pane, then select **Use Texture Map** in the tool defaults pane. Some .pol art assets (such as the DrapedRunwaySigns.pol) come with special pre-defined "subtextures" that can be pre-selected by a mouse click on the relevant part of the texture in the library preview pane.
+The Texture tab is for texture mapping a custom draped polygon file named "Draped Orthophoto." To add these to the scenery, select a .pol file in the library pane, then tick **Use Texture Map - Orthophoto** in the tool defaults pane. Some .pol art assets (such as the DrapedRunwaySigns.pol) come with special pre-defined "subtextures" that can be pre-selected by a mouse click on the relevant part of the texture in the library preview pane.
 
-After drawing your shape with the polygon tool, use the bounding box in the texture tab to select what part of the original image is displayed in the shape. Use the Snap to Vertices options for the most precision. Note that this tab only works with custom draped polygons that have been drawn with the Texture Map box checked. Custom scenery that use custom textures or or .pol files other than those included in the Laminar Research default library are not eligible to upload to the Airport Scenery Gateway.
+After drawing your shape with the polygon tool, select it and open the Texture tab. Use the bounding box of the **Marquee Tool** there to select what part of the original image is displayed in the shape. If the texture has pre-defined "subtextures," a click on one of them selects it, as long as **Click selects Subtexture** is ticked. The **Vertex Tool** moves single corners. Use its **Snap To Grid** option for the most precision. The scroll wheel zooms, and dragging with the right mouse button moves the picture. Note that this tab only works with custom draped polygons that have been drawn with the Use Texture Map box checked. Custom scenery that use custom textures or or .pol files other than those included in the Laminar Research default library are not eligible to upload to the Airport Scenery Gateway.
 
 ### The Taxi Sign Editor ###
 
@@ -414,15 +459,22 @@ The taxi sign editor is "what you see is what you get" (WYSIWYG).
 
 ![taxi sign editor](images/intro/taxi_sign_editor.png)
 
-Signs in the hierarchy are shown as a rendered preview of what the sign will look like. When you double-click on the line, you open the editor with two "text" fields where signs can be directly typed, and a palette where signs can be added by clicking. If the raw definition code is showing, this indicates the taxi sign fails to meet the syntax rules as outlined on page 13 of the [apt.dat specification](http://developer.x-plane.com/wp-content/uploads/2017/01/XP-APT850-Spec.pdf). The fastest fix may be to clear the existing sign text completely and create new text with the WYSIWYG editor.
+Signs in the hierarchy are shown as a rendered preview of what the sign will look like. When you double-click on the line, or press F2 (Return on a Mac), you open the editor. A click on the Name of a sign in the attributes pane opens it too. It has two "text" fields, for the front and the back of the sign, where signs can be directly typed, and a palette where signs can be added by clicking. If the raw definition code is showing, this indicates the taxi sign fails to meet the syntax rules as outlined on page 13 of the [apt.dat specification](http://developer.x-plane.com/wp-content/uploads/2017/01/XP-APT850-Spec.pdf). The fastest fix may be to clear the existing sign text completely and create new text with the WYSIWYG editor.
+
+Use these keys in the editor:
+
+*   Up and Down arrows go from the front to the back of the sign and back again.
+*   Alt+Y, Alt+R, Alt+L and Alt+B (Option on a Mac) choose the color for what you type next: Yellow, Red, Location or Black. You can also click the color.
+*   Alt with an arrow key (Option on a Mac), or the number pad, adds an arrow.
+*   Return saves the sign, and so does a click outside of the editor. Escape keeps the old one.
 
 ### Preferences ###
 
-![preferences window](images/New_20/PreferencesWindow.jpg)
+![preferences window](images/New_20/PreferencesWindow.png)
 
 <p class="cap"><strong>Figure 7</strong>: The options in the preferences window</p>
 
-WED has globalized preference settings that will apply to every scenery pack. This menu is found under File > Preferences (or WED > Preferences on Mac OS). Here you can change between meters and feet, or how the coordinates are displayed in the map (although you can only enter coordinates as decimals still). There is no need to confirm changes. They show at once, except for the Tile Server Custom URL: choose View > Slippy Map > Custom again after changing it. The font size counts for the map and the tables of a scenery package, but not for menus, the package list, the library and all other windows, which use the text size of your system. Some parts of a window, such as the tabs, only adjust to a new font size when the scenery package is opened again. See the section "[Using Orthophotos for Scenery and Guides][]" for information on how to use the Tile Server Custom URL field.
+WED has globalized preference settings that will apply to every scenery pack. This menu is found under File > Preferences (or WED > Preferences on Mac OS). Here you can change between meters and feet, or how the coordinates are displayed in the map (although you can only enter coordinates as decimals still). There is no need to confirm changes. They show at once, except for the Tile Server Custom URL: choose View > Slippy Map > Custom again after changing it. The font size counts for the texts in the map, the previews and the Texture tab. Everything else uses the text size of your system. "Export orthophotos as .dds" chooses the format of the pictures that WED makes of your orthophotos: .dds if it is ticked, else .png. "Moderator mode" is for the moderators of the Airport Scenery Gateway only, and is off again when you start WED the next time. See the section "[Using Orthophotos for Scenery and Guides][]" for information on how to use the Tile Server Custom URL field.
 
 ## Creating Airports and Overlay Scenery ##
 
@@ -438,7 +490,7 @@ If you have not installed WorldEditor yet, do so according to the section [Downl
 
 To begin, we will create a new scenery package in WorldEditor. Launch WED and click the **New Scenery Package** button, as seen in the image below.
 
-![Clicking the New Scenery Package button from the WorldEditor launch window](images/intro/new-package.jpg)
+![Clicking the New Scenery Package button from the WorldEditor launch window](images/intro/new-package.png)
 
 <p class="cap"><strong>Figure 8</strong>: Clicking the New Scenery Package button from the WorldEditor launch window</p>
 
@@ -478,21 +530,21 @@ In most scenery packs, additional 2-D and 3-D airport scenery is stored in one o
 
 #### Creating an Airport From Scratch ####
 
-If you choose to create an airport from scratch rather than importing one from existing airport data, open the Airport menu and click **Create Airport**. A new group will appear in the hierarchy paned labeled "unnamed entity." Click twice on this name in order to rename it to match your airport's name.
+If you choose to create an airport from scratch rather than importing one from existing airport data, open the Airport menu and click **Create Airport**. A new group will appear in the hierarchy pane labeled "unnamed entity." Double-click this name in order to rename it to match your airport's name.
 
-With the newly created airport selected, we can enter some basic information about it in the editing pane (beneath the hierarchy pane). Using [the Airnav database][46], you can find the airport's elevation, ICAO identifier, and so on. (Note that, by default, the elevation is in feet above mean sea level. You can change these measurements to meters by changing your preferences.)
+With the newly created airport selected, we can enter some basic information about it in the editing pane (beneath the hierarchy pane). Using [the Airnav database][46], you can find the airport's elevation, ICAO identifier, and so on. (Note that, by default, the elevation is in meters above mean sea level. You can change these measurements to feet by changing your preferences.)
 
 ![setting editing pane fields](images/updates/editing_airport.png)
 
-<p class="cap"><strong>Figure 9</strong>: Setting the field elevation, ATC presence, and ICAO identifier for an example airport</p>
+<p class="cap"><strong>Figure 9</strong>: Setting the field elevation, ATC presence, and Airport ID for an example airport</p>
 
 #### Airport information basics ####
 
-Whether you are creating an airport from scratch or importing from scenery files, there are some data fields that should be filled out for all airports, such as the name, type, elevation, ATC, and ICAO. The scenery ID field relates to Gateway imports and should usually be left alone.
+Whether you are creating an airport from scratch or importing from scenery files, there are some data fields that should be filled out for all airports, such as the name, type, elevation, ATC, and Airport ID. The scenery ID field relates to Gateway imports and should usually be left alone.
 
 ![1.5 metadata](images/updates/metadata.png)
 
-You can specify whether base mesh flattening will be applied to only this airport with the "Always Flatten" option. In addition, up to 11 "Meta Tags" can define many properties important for ATC and navigation functions associated with a given airport. These can be automatically filled in for new airports by choosing **Update Metadata** from the Airport menu, but do **NOT** do this when the airport was imported from the Scenery gateway. You can also manually add metadata fields by choosing **Add metadata** then the appropriate option if the automatic update doesn't return any results.
+You can specify whether base mesh flattening will be applied to only this airport with the "Always Flatten" option. In addition, "Meta Tags" can define many properties important for ATC and navigation functions associated with a given airport. These can be automatically filled in for new airports by choosing **Update Metadata** from the Airport menu, but do **NOT** do this when the airport was imported from the Scenery gateway. You can also manually add metadata fields by choosing **Add Meta Data** from the Airport menu, then the appropriate option if the automatic update doesn't return any results. To remove a field, click its value with the right mouse button and choose **Remove**.
 
 The most frequently edited meta tags are the "ICAO code," "FAA code" and "Local Code" meta tags. The airport selection windows in X-Plane, all GPS and FMC navigation use these meta tags _only_ to display the airport's codes. The "Airport ID" property in WED or as used on the Airport Scenery Gateway is no longer used to determine the airport identifier in the X-Plane user interface and may therefore differ from the Airport ID. If an ICAO or otherwise locally issued identifier changes, the relevant meta tags are to be edited to reflect the new identifier, while the Airport ID in WED, on the Gateway and in all scenery files must <em>never</em> change once assigned.
 
@@ -502,19 +554,19 @@ An important concept in WED is the idea of the "current airport." The current ai
 
 To switch between current airports, select the airport you would like to edit from the hierarchy pane, then select **Edit Airport (airport name)** from under the Airport drop down menu. 
 
-![The current airport listed in the upper left of the map pane][images/updates/current_airport.jpg]
+![The current airport listed in the upper left of the map pane](images/updates/current_airport.png)
 
-<p class="cap"><strong>Figure 10</strong>: The current airport listed in the upper left of the map pane (in this case, KOJC/Olathe-Johnson County Executive)</p>
+<p class="cap" id="currentapt"><strong>Figure 10</strong>: The current airport listed in the upper left of the map pane (in this case, KOJC/Olathe-Johnson County Executive)</p>
 
 ### Using Orthophotos for Scenery and Guides ###
 
-When drawing runways, adding lighting, and so on (all discussed in the rest of this chapter), it may be helpful to have a real-world photo to guide you. Since X-Plane global scenery includes all roads, coastlines, and other data from OpenStreetMap data, WED can display these maps automatically by choosing View menu > Slippy Maps > OpenStreetMap. The maps are downloaded directly from the web, so this feature requires internet connectivity. Once loaded, the maps are cached on disk for at least one month to support continuing their use while offline.
+When drawing runways, adding lighting, and so on (all discussed in the rest of this chapter), it may be helpful to have a real-world photo to guide you. Since X-Plane global scenery includes all roads, coastlines, and other data from OpenStreetMap data, WED can display these maps automatically by choosing View menu > Slippy Map > OpenStreetMap. The maps are downloaded directly from the web, so this feature requires internet connectivity. Once loaded, the maps are cached on disk for at least one month to support continuing their use while offline.
 
 ![OSM KSEA example](images/New_20/OSM-map.jpg)
 
 <p class="cap"><strong>Figure 10</strong>: The OpenStreetMap data underlying the KSEA demo area</p>
 
-Another very popular option is to trace features from satellite imagery. This is supported by choosing View menu > Slippy Maps > **ESRI Imagery**. This imagery is also data is cached on disk and available for offline use the same way as the OpenStreetMap data. 
+Another very popular option is to trace features from satellite imagery. This is supported by choosing View menu > Slippy Map > **ESRI Imagery**. This imagery is also data is cached on disk and available for offline use the same way as the OpenStreetMap data. 
 
 If you would prefer to use slippy maps of your own choosing, enter the tile URL (using [syntax as shown in this article](https://wiki.openstreetmap.org/wiki/Tile_servers)) in the "Tile server custom URL" field in the Preferences window, then choose View > Slippy Map > Custom. After a change of the URL, choose Custom again. Please note that using this feature will **legally prevent sharing the scenery you create, under any circumstances**. Use this feature at your own risk as many services (Google Maps for example) strictly prohibit using their data unless it is **purchased** from them.
 
@@ -560,7 +612,7 @@ WED will check the last modification date of the referenced image file every tim
 
 ### Adding and Modifying Runways or Sealanes ###
 
-To add a runway, simply select the runway tool (numbered 2 in [Figure 4][51]), then click twice in the map pane to visually set the two endpoints of the runway. For the sake of consistency, click first on the northern or western end (depending on the runway's orientation) and clicking second on the southern or eastern end. Note that for now, this does not have to be very precise---we'll clean it up momentarily to make it pin-point accurate. (Note that sealanes are added identically to runways, but they use the sealane tool rather than the runway tool.)
+To add a runway, simply select the runway tool (numbered 3 in [Figure 4][51]), then click twice in the map pane to visually set the two endpoints of the runway. For the sake of consistency, click first on the northern or western end (depending on the runway's orientation) and clicking second on the southern or eastern end. Note that for now, this does not have to be very precise---we'll clean it up momentarily to make it pin-point accurate. (Note that sealanes are added identically to runways, but they use the sealane tool rather than the runway tool.)
 
 After your second mouse click, the green drawing line will turn into an orange outline, and the runway will appear in the object hierarchy pane, with a long list of attributes below it.
 
@@ -583,7 +635,7 @@ Some important attributes whose significance may not be obvious are:
 *   TDZ lights 1 and 2: the Touch Down Zone lights.
 * Distance Signs: the white on black signs indicating the runway length remaining in 1000 foot increments. Note these signs may be placed automatically by X-Plane where taxiways enter the runway. This is visible by watching the small black locations indicated when **Toggle Preview** is checked in the View menu. In such cases, best practice is to manually place _all_ such distance signs using the Taxi Sign function, and using the indicated positions as a guide. Once done, uncheck this Distance Signs option for the runway to leave only the manually placed (and conflict free) signs in place.
 
-Having finished modifying a runway visually, you may want to lock it (as described in the section on [The Hierarchy Pane][57] above). Another good idea is to very its alignment with any existing X-Plane NAVAIDs, such as ILS, VOR and NDB systems. This can be done by checking the **Navaids** option under the View menu to display all such installations as defined in the default NavData of the current X-Plane install.
+Having finished modifying a runway visually, you may want to lock it (as described in the section on [The Hierarchy Pane][57] above). Another good idea is to very its alignment with any existing X-Plane NAVAIDs, such as ILS, VOR and NDB systems. This can be done by choosing **Toggle Navaids** in the View menu to display all such installations as defined in the default NavData of the current X-Plane install.
 
 ![navaid overlay](images/New_20/navaid_overlay.png)
 
@@ -609,7 +661,7 @@ For information on how to use the hole tool, see the section "[Cutting Holes in 
 
 <img src="http://www.x-plane.com/images/WED/tutorial/taxiways.jpg" alt="The rough outlined taxiways, before and after cutting holes in them (left and right, respectively)" width="830px" class="centerMe" />
 
-<p class="cap text_left"><strong>Figure 13</strong>: The rough outlined taxiways, before and after cutting holes in them (left and right, respectively)</p>
+<p class="cap text_left" id="taxisolid"><strong>Figure 13</strong>: The rough outlined taxiways, before and after cutting holes in them (left and right, respectively)</p>
 
 Drawing one large taxiway and cutting holes will not work if you need markings on your (true) taxiways, though---in that case, you'll need separate entities for each taxiway.
 
@@ -617,7 +669,7 @@ Drawing one large taxiway and cutting holes will not work if you need markings o
 
 Now that we have a very basic outline of our pavement drawn, we need to modify it to follow the contours of the actual airport's curves. We'll do this by turning the node near a corner into a curving node in the Bezier path, which will cause the line connected to it to curve around it. To convert a plain node to a curving one, hold down the Alt key and drag the mouse away from the point. After you let go of both the mouse and the Alt key, you can click and drag the outside arrows to further tune the curve.
 
-You may need place an extra node between two points for the purpose of creating this curving node. To split the line connecting two points and place a node between them, highlight the points using the vertex or marquee tool, open the Edit menu, and click Split. Alternatively, you can highlight the points and press Ctrl+E in Windows, or Command+E on a Mac.
+You may need place an extra node between two points for the purpose of creating this curving node. To split the line connecting two points and place a node between them, highlight the points using the vertex or marquee tool, open the Edit menu, and click Split. Alternatively, you can highlight the points and press Ctrl+E, or Command+E on a Mac.
 
 Repeat this process for each curve around the pavement.
 
@@ -643,7 +695,7 @@ Select your ramp start type: gate, tie down, or hangar. You can only have one of
 
 The equipment type field tells X-Plane what type of aircraft would use this ramp in the real world. This is mostly used for spawning the correct type of AI planes. Pick at least one type of plane from the list.
 
-Specifying the size, operation type, and airline fields will help X-Plane populate airports with the most accurate mix of AI aircraft and static objects. Note that changing the Size field will change the size of the yellow icon. This is to help visualize how much space will be taken up by the largest aircraft of that category. Be sure to provide plenty of clearance--if any part of the icon is covered, there will not be enough space there in X-Plane and taxiing aircraft will become stuck when trying to pass. Keep in mind that viewing the layout in the "Taxi+Flow" editing tab will make these issues easier to spot.
+Specifying the size, operation type, and airline fields will help X-Plane populate airports with the most accurate mix of AI aircraft and static objects. Note that changing the Size field will change the size of the yellow icon. This is to help visualize how much space will be taken up by the largest aircraft of that category. Be sure to provide plenty of clearance--if any part of the icon is covered, there will not be enough space there in X-Plane and taxiing aircraft will become stuck when trying to pass. Keep in mind that viewing the layout in the "Taxi" editing tab will make these issues easier to spot.
 
 If you are importing an airport from an earlier version of WED, use the "Upgrade Ramps" option under the airport menu to automatically convert old style ramps to the new format compatible with X-Plane 10.50.
 
@@ -651,7 +703,7 @@ If you are importing an airport from an earlier version of WED, use the "Upgrade
 
 A runway or taxi sign is simply a [directional point entity][90], which means it is placed and rotated just like other directional point entities. To place a new sign, select the taxi sign tool from the toolbar, then click in the map pane wherever the sign should be located. The new sign is represented as a rectangular icon with an arrow emerging from one side to indicate its heading---the front of the sign is the side with the arrow emerging from it. Note that you can rotate the sign as you create it by clicking and dragging, or you can change its heading later using the vertex tool.
 
-Once the sign is positioned, double-click on the line in the hierarchy to open the sign editor and change the Name parameter to specify what the sign actually says. You can type directly on the line or click on individual icons in the editor. With the sign editor, you cannot create an invalid sign--the editor knows the syntax rules. If you see pure text, the sign is already invalid and you will need to delete the offending part or redo it. (Use the Validate option to point out sign syntax errors.)
+Once the sign is positioned, double-click on the line in the hierarchy, or click its Name in the attributes pane, to open the [sign editor](#thetaxisigneditor) and specify what the sign actually says. You can type directly on the line or click on individual icons in the editor. With the sign editor, you cannot create an invalid sign--the editor knows the syntax rules. If you see pure text, the sign is already invalid and you will need to delete the offending part or redo it. (Use the Validate option to point out sign syntax errors.)
 
 ![taxi sign editor](images/intro/taxi_sign_editor.png)
 
@@ -663,7 +715,7 @@ Windsocks, light fixtures, and airport beacons are all placed on the airport lik
 
 ### Adding and Modifying Helipads ###
 
-To create a helipad, simply select the helipad tool, then click and drag in the map pane to both set the pad's location and its heading. After placing a helipad, you can set the helipad's name, surface type, marking type, size, and so on using the attributes pane (either the selection tab or the helipads tab, depending on your preferred workflow).
+To create a helipad, simply select the helipad tool, then click and drag in the map pane to both set the pad's location and its heading. After placing a helipad, you can set the helipad's name, surface type, marking type, size, and so on using the attributes pane.
 
 ### Creating Airport Boundaries ###
 
@@ -678,7 +730,7 @@ Guidelines for drawing the airport boundary:
 
 ![Determining an boundary](http://www.x-plane.com/images/WED/tutorial/example_boundary.jpg)
 
-<p><strong>Figure 14</strong>: An example of determining an boundary</p>
+<p id="exboundary"><strong>Figure 14</strong>: An example of determining an boundary</p>
 
 To draw an airport boundary, select the boundary tool and click at each corner around the airport. This is the area that will be flattened in X-Plane and filled with airport grass the next time global scenery is cut. The boundary has no impact on the way your scenery is shown in X-Plane--it is only used when submitted to the Gateway and only for a future version of X-Plane. When drawing the outline, be sure to go in one direction---either all clockwise or all counter-clockwise. When you have placed the last corner, press the Enter key to commit the points to the boundary. At this point, the boundary will appear in the object hierarchy pane; you can then name it there.
 
@@ -688,11 +740,11 @@ If your points aren't in the places you would like, you can use the vertex tool 
 
 For the purpose of this tutorial, we will assume the objects to be used are already created and saved as single object `.obj` files, or composed into `.agp` scene files that may contain several objects, trees, facades, and even draped textures. X-Plane's built-in library contains a great variety of objects. Note that scenery that uses third party resources (such as OpenSceneryX) cannot be uploaded or shared on the Airport Scenery Gateway.
 
-To add an object to your scenery, first find it in the library browser (the pane on the right side of the screen). Selecting an object there will also select the Object tool from the toolbar. Having selected the object, click in the map pane wherever the object should go, or click and drag your mouse around to both place the object and set its heading. If you want to change the object's heading after placing it, use the vertex tool, and if you want to move the object itself, use the marquee tool to drag it around.
+To add an object to your scenery, first find it in the library browser (the pane on the left side of the window). Selecting an object there will also select the Object tool from the toolbar. Having selected the object, click in the map pane wherever the object should go, or click and drag your mouse around to both place the object and set its heading. If you want to change the object's heading after placing it, use the vertex tool, and if you want to move the object itself, use the marquee tool to drag it around.
 
 For each object, you can choose at what object density (set in X-Plane's rendering options) that object will be visible. In the object's "show with" field (visible in the attributes pane), you can choose to always have X-Plane draw the object (by selecting "default") or have X-Plane only draw the object at the highest level of object density (by selecting "too many"), or somewhere in between.
 
-![Adding am object](http://developer.x-plane.com/wp-content/uploads/2014/12/rotate_obj.jpg)
+![Adding am object](images/intro/rotate_obj.png)
 
 <p class="cap"><strong>Figure 15</strong>: Adding an object to a scenery package</p>
 
@@ -700,7 +752,7 @@ Note that in many cases, your drawn objects don't have to match the objects in t
 
 ### Drawing Object Strings and Line Markings ###
 
-Object strings and line markings are drawn by default as [open Bezier paths][63]. To draw one, select the resource you would like to draw from the library pane (possibly by typing `str` or `lin` in the library pane's Filter box), then, click in the map pane to place each vertex of the line.  To change a string or line into a closed Bezier path (a ring), select the string in the hierarchy pane and check the box labeled "closed." 
+Object strings and line markings are drawn by default as [open Bezier paths][63]. To draw one, select the resource you would like to draw from the library pane (possibly by typing `str` or `lin` in the library pane's Search field), then, click in the map pane to place each vertex of the line.  To change a string or line into a closed Bezier path (a ring), select the string in the hierarchy pane and check the box labeled "closed." 
 
 The `.lin` files that come as part of the default library are identical in appearance to "Airport Line Markings", but differ in the way they are stored in scenery files.
 
@@ -710,7 +762,7 @@ Multi-purpose lines (`.lin`), on the other hand, render faster and therefore sho
 
 ### Drawing Draped Polygons ###
 
-To add a draped polygon (a surface that covers the X-Plane terrain and takes its shape) to your scenery, first either select the polygon tool or find the resource you would like to use in the library pane (perhaps by typing `pol` in the library pane's Filter). Then, click in the map pane to draw the polygon as a [Bezier path][64].
+To add a draped polygon (a surface that covers the X-Plane terrain and takes its shape) to your scenery, first either select the polygon tool or find the resource you would like to use in the library pane (perhaps by typing `pol` in the library pane's Search field). Then, click in the map pane to draw the polygon as a [Bezier path][64].
 
 ### Adding Facades ###
 
@@ -742,7 +794,7 @@ An ATC traffic flow starts with an ATC flow item, which defines the flow's name,
 
 The last of all flows specified should never include any wind, time or visibility rules. This is the fallback flow if no other matching flow's rules meet the actual wind or weather conditions. (Note there is currently no option to force an airport to be closed due to the wind or weather rules preventing operation of any runway.) If there is a certain weather scenario not covered by any specified flow and its rules, X-Plane will **always** choose the last flow specified, whether that makes realistic sense or not.
 
-To create a traffic flow, select your airport in the hierarchy pane, open the Airport menu, and click **Create Airport Flow**. Then, after selecting that flow in the hierarchy pane, open the Airport menu again and select **Create Runway Use Rule**, **Create Runway Time Rule**, or **Create Runway Wind Rule**. These rules specify under what conditions the runway should be used. X-Plane will try to use the rules in order (from top to bottom), so be sure to order multiple flows from most specific to least. It also a good idea to have a generic, catch-all flow that can be used in all conditions in case the condition-specific flows overlook a possible scenario.
+To create a traffic flow, select your airport in the hierarchy pane, open the Airport menu, and click **Create Airport Flow**. Then, after selecting that flow in the hierarchy pane, open the Airport menu again and select **Create Runway Use**, **Create Runway Time Rule**, or **Create Runway Wind rule**. These rules specify under what conditions the runway should be used. X-Plane will try to use the rules in order (from top to bottom), so be sure to order multiple flows from most specific to least. It also a good idea to have a generic, catch-all flow that can be used in all conditions in case the condition-specific flows overlook a possible scenario.
 
 Note that the taxi routes (detailed below) generated by X-Plane's artificial intelligence are _not_ part of the flow----these routes do not change with flow. 
 
@@ -757,7 +809,7 @@ To create taxiway routings for the AI aircraft, use the taxi routes tool and cli
 
 Picking a runway in the Departure and Arrival fields indicates the segment is in a hot zone for that runway. Setting the ILS field indicates that segment is in an ILS precision area. The Size field determines the largest AI aircraft that is legally allowed to use the taxi route. This prevents aircraft with large wingspans from taxiing along routes that have limited clearance. Most taxiways should be specified large enough for the largest aircraft that could use a given airport--which should match the size of the largest ramp start specified at that airport. The slop field indicates how close your point must be to another taxiway section in order to snap to it. Larger numbers allow the paths to snap together from farther away. The other preset fields are self-explanatory. 
 
-When viewed in the ATC Taxi + Flow tab, taxi routes are color-coded for better visualization in the map pane. Runway segments are blue (or purple), basic route segments are yellow, hot zones are red, and ILS precision areas are orange. 
+When viewed in the Taxi tab, taxi routes are color-coded for better visualization in the map pane. Runway segments are blue (or purple), basic route segments are yellow, hot zones are red, and ILS precision areas are orange. 
 
 ![taxi route colors](http://developer.x-plane.com/wp-content/uploads/2016/08/wed_color_coding.jpg)
 
@@ -781,7 +833,7 @@ The three tools used in creating service vehicle networks are:
 
 ![example routes](images/WED_16/truck_routes.png)
 
-<p class="cap"><strong>Figure 17</strong>: Example of truck routes, parking spots and destinations at KSEA, as seen in the ATC Taxi + Flow tab view.</p>
+<p class="cap"><strong>Figure 17</strong>: Example of truck routes, parking spots and destinations at KSEA, as seen in the Taxi tab view.</p>
 
 The available types of service vehicles are:
 
@@ -815,7 +867,7 @@ When you have finished customizing the airport, open the File menu and select **
 
 If there any scenery errors when you validate or export your scenery, WED will show you a window of all issues, which can range from warnings (which do not stop export) to errors that prevent an export to scenery. Click a line to select the objects it is about, or select several lines to fix them all in one action. A double-click or **Zoom to Issue** also shows them on the map. The window can stay open while you work on the map, so you can fix one issue after the other. If the objects of a line no longer exist, the window says so. Validate again to bring the list up to date. A "validation_report.txt" file will also be placed in the scenery folder. Use either of these resources to correct the errors before completing the export.
 
-If no errors are present, select **Export Scenery Pack** from the File menu. If orthophotos were used, the .dsf and .pol file will be automatically created and placed in the scenery folder. The new scenery will be visible the next time you load the area in X-Plane. 
+If no errors are present, select **Export Airport to X-Plane** from the File menu. The menu item also names the X-Plane version that you have chosen. If orthophotos were used, the .dsf and .pol file will be automatically created and placed in the scenery folder. The new scenery will be visible the next time you load the area in X-Plane. 
 
 All the files that the scenery package depends on are should be its folder (or referenced in the X-Plane library). To share the scenery pack with a friend (or with the world via the Internet), just zip up your package folder (located in X-Plane's Custom Scenery folder). Instruct the other user(s) to unzip the folder into their Custom Scenery folder, after which the scenery will appear in X-Plane on their computer as it does on yours. Beware, however, that external resources will not appear for other users unless they have those same resources installed. Thus, if you use a third party product such as OpenSceneryX in your scenery, be sure to tell your users to install it as well. 
 
@@ -1034,7 +1086,7 @@ A node can have a few different configurations, as follows:
 
 With the knowledge of the four node types, the next step is to string those nodes and control handles together in such a way as to create the shapes you want. A bezier path is created by selecting a Bezier tool clicking to outline your shape; a node will be added for each click (or click-and-drag) operation. A Bezier path may have as many nodes as needed to create the shape.
 
-There are two ways to "complete" a shape (i.e., tell WED you are finished adding nodes)---either double-click when creating the final node, or change to another tool, in which case the last node you added will be the last point. Once the shape has been completed, you can edit it with the vertex tool.
+There are several ways to "complete" a shape (i.e., tell WED you are finished adding nodes)---press Return, double-click when creating the final node, click the first node again to close the shape, or change to another tool, in which case the last node you added will be the last point. Before that, Backspace removes the last node, and Escape drops the whole shape. Once the shape has been completed, you can edit it with the vertex tool.
 
 <div class="floatRight" style="width:360px">
 <img src="http://www.x-plane.com/images/WED/bezier/different_config_same_shape.png" alt="Different configurations of Bezier nodes resulting in the same shape" width="350px" class="aligncenter" id="diffconfigs" /><br />
@@ -1045,15 +1097,15 @@ It is very common when drawing Bezier paths to work with all the node types. The
 
 When drawing curves, it is extremely common to convert between node types while in the middle of drawing a path. When in the process of drawing a path, you may only create plain nodes (by single-clicking) or normal nodes (by clicking and dragging). You must place either of these two types of nodes first, (optionally) convert them to a different node type, then continue drawing the path. Note that you cannot convert a node to a single-handle node while in the process of drawing the path. Once the path has been completed, however, you may convert between all types.
 
-To convert from one type of node to another, use the modifier keys Shift, Ctrl (Command on Macs), and Alt keys in combination with single clicking or clicking and dragging. [Figure 24[73] lists the keystroke combinations to convert between the node types.
+To convert from one type of node to another, use the modifier keys Shift, Ctrl (Command on Macs), and Alt keys in combination with single clicking or clicking and dragging. [Figure 24][73] lists the keystroke combinations to convert between the node types.
 
 ![Converting between Bezier node types](http://www.x-plane.com/images/WED/bezier/conversion_chart.png)
 
-<p class="cap"><strong>Figure 24</strong>: Chart for converting between Bezier node types in WED</p>
+<p class="cap" id="conversion_chart"><strong>Figure 24</strong>: Chart for converting between Bezier node types in WED</p>
 
 ##### Adding Nodes #####
 
-Once a closed Bezier path has been drawn, you may want to add new nodes to the existing shape. To do this, use the vertex tool and select the two nodes on either side of the point where you would like to add a node. With the two nodes selected, open the Edit menu and click **Split**, or press Ctrl+E on Windows or Command+E on Macs. A new node will be created in the middle of the selected nodes.
+Once a closed Bezier path has been drawn, you may want to add new nodes to the existing shape. To do this, use the vertex tool and select the two nodes on either side of the point where you would like to add a node. With the two nodes selected, open the Edit menu and click **Split**, or press Ctrl+E (Command+E on Macs). A new node will be created in the middle of the selected nodes.
 
 ##### Cutting Holes in Bezier Shapes #####
 
@@ -1078,7 +1130,7 @@ Once a shape is created, in some cases, such as with shapes made with the taxiwa
 
 ### Synchronizing with Other Editors ###
 
-In order to work with data from another program, you should do a one-time import of the files from that program, then work in WED only until you export your file for use in X-Plane. You can export the scenery (by opening the File menu and clicking **Export Scenery Pack**) as many times as you like, but you must re-import files from other programs any time you modify them, such as any time you modify an image file in an image editing program. Note that WED will not monitor your files for duplicates, so you might unintentionally import a copy of a file you already have (such as a DSF).
+In order to work with data from another program, you should do a one-time import of the files from that program, then work in WED only until you export your file for use in X-Plane. You can export the scenery (by opening the File menu and clicking **Export Airport to X-Plane**) as many times as you like, but you must re-import files from other programs any time you modify them, such as any time you modify an image file in an image editing program. Note that WED will not monitor your files for duplicates, so you might unintentionally import a copy of a file you already have (such as a DSF).
 
 There is one important disadvantage of repeated import/export cycles: the DSF file format is a highly compressed data format so scenery elements' coordinates will lose precision with every export. Other WED-specific information such as groups or names names given to specific entities are not stored in DSF files at all, so this information is permanently lost. This are some of the reasons we **strongly** recommend always using the option to import airports directly from the Scenery Gateway--this is equivalent of receiving the full precision and information stored in WED's proprietary earth.wed.xml files
 
@@ -1088,7 +1140,7 @@ Note also that WorldEditor will not automatically import projects from older ver
 
 The X-Plane scenery system uses globally unique identifiers called Airport IDs to identify every individual airport. These are also used to determine if any  airport in Custom Scenery should remove, or "exclude," the corresponding airport included in default scenery or otherwise installed. These identifiers are separate from, and in many cases _different_ than, the more commonly known ICAO codes. To make this mechanism work, every airport must use the same Airport ID as X-Plane uses for its own airport in the same place. Set the WED property "Airport ID" in the airport's properties according to the section "[Creating an Airport From Scratch][]."
 
-Some older sceneries may use different Airport IDs. To find the correct, current Airport ID, look up the airport on the Airport Scenery Gateway or **Toggle NAVAIDS** from under the View menu.
+Some older sceneries may use different Airport IDs. To find the correct, current Airport ID, look up the airport on the Airport Scenery Gateway or **Toggle Navaids** from under the View menu.
 
 ![navaid overlay at KSEA](images/New_20/navaid_overly.png)
 
@@ -1161,106 +1213,121 @@ To file a bug report, please visit the [Airport Scenery Gateway][75] and create 
 
 ## Menu Reference ##
 
+The keys are those for Windows and Linux. On a Mac, press Command instead of Ctrl, and Option instead of Alt.
+
 ### The File Menu ###
 
-| Menu item                 | Description                                           |
-| ------------------------- | ------------------------------------------------------|
-| New Package               | Creates a new package in the package list             |
-| Open Package              | Opens the selected package for editing                |
-| Change X-System Folder    | Changes which X-System folder WED is editing. Close all packages first. |
-| Close                     | Closes the current scenery pack                       |
-| Save                      | Saves the current sessions                            |
-| Revert to Saved           | Reloads the package from disk, going back to the last saved version. Note that you can undo a revert-to-saved by using the "undo" function under the Edit menu. 
-| Validate                  | Checks a scenery pack for errors and problems.        |
-| Target X-Plane Version    | Sets the oldest version of X-Plane that can use the scenery pack. Note: setting this to older versions may not allow newer WED features to export. |
-| Import Roads              | Imports road networks from the Global Scenery to match the selected exclusion zone for road networks. |
-| Import Orthophoto         | Imports selected file from disk. Note building a scenery pack will turn this file into orthophoto scenery. |
-| Import from Airport Scenery Gateway | Imports an `apt.dat` file, as described above, from the Airport Scenery Gateway database instead of the local disk. |
-| Export Scenery Pack       | Exports the entire scenery pack, DSFs and `apt.dat`s into your scenery pack, so you can fly it in X-Plane. |
-| Submit to Airport Scenery Gateway | Automatically exports and uploads the selected scenery pack to the Gateway |
-| Preferences               | Configures system-wide user preference like using metric or imperial units. |
-| Exit (Windows/Linux only) | Quits WED.                                            |
+| Menu item                 | Key | Description                                     |
+| ------------------------- | --- | ------------------------------------------------|
+| New Package...            | Ctrl+N | Creates a new package in the package list. Only while the package list is the active window. |
+| Open Package...           | Ctrl+O | Opens the selected package for editing. Only while the package list is the active window. |
+| Change X-System Folder... |     | Changes which X-System folder WED is editing. Only while the package list is the active window. Close all packages first. |
+| Close                     | Ctrl+W | Closes the current scenery pack              |
+| Save WED Project          | Ctrl+S | Saves the current sessions                   |
+| Revert To Saved           |     | Reloads the package from disk, going back to the last saved version. Note that you can undo a revert-to-saved by using the "undo" function under the Edit menu. |
+| Validate                  | Ctrl+Shift+V | Checks a scenery pack for errors and problems. |
+| Target X-Plane Version    |     | Sets the oldest version of X-Plane that can use the scenery pack. Note: setting this to older versions may not allow newer WED features to export. |
+| Import from Airport Scenery Gateway... | | Imports airports, as described above, from the Airport Scenery Gateway database instead of the local disk. |
+| Import Roads (+AutoGen)   |     | Imports road networks from the Global Scenery to match the selected exclusion zone for road networks. |
+| Import Orthophoto...      |     | Imports selected file from disk. Note building a scenery pack will turn this file into orthophoto scenery. |
+| Import Digital Elevation Raster... | | Creates a terrain object from a file with elevations. The file must be inside the folder of the scenery pack, and its name must not contain spaces. |
+| Export Airport to X-Plane | Ctrl+B | Exports the entire scenery pack, DSFs and `apt.dat`s into your scenery pack, so you can fly it in X-Plane. The menu item also shows the version chosen under Target X-Plane Version. If that is the Airport Scenery Gateway, its name is "Export to X-Plane for Global Airports Creation". |
+| Submit to Airport Scenery Gateway... | | Automatically exports and uploads the selected airport to the Gateway |
+| Advanced ...              |     | See [below](#thefileadvancedmenu).              |
+| Preferences...            |     | Configures system-wide user preference like using metric or imperial units. On a Mac, this is in the WED menu. |
+| Exit (Windows/Linux only) |     | Quits WED. On a Mac, use Quit in the WED menu.  |
 
 #### The File > Advanced Menu ###
 
-| Import apt.dat            | Imports an `apt.dat` file. This brings up a list of airports in the apt.dat file to select from. Note that the default `apt.dat` is located in `X-Plane 10/Resources/default scenery/default apt dat/Earth nav data/`. You will have the option of only importing *some* of the airports contained in the file. Hold Ctrl and click (Command+click on Macs) to select multiple airports, then hit the **Import** button.  |
-| Import DSF                | Imports a DSF file from disk in either binary, 7z compresssed binary or text formats (requires .txt suffix) |
-| Export apt.dat            | Exports only `apt.dat` data into a single `apt.dat` file. |
+| Menu item                 | Description                                           |
+| ------------------------- | ------------------------------------------------------|
+| Import apt.dat...         | Imports an `apt.dat` file. This brings up a list of airports in the apt.dat file to select from. You will have the option of only importing *some* of the airports contained in the file. Hold Ctrl and click (Command+click on Macs) to select multiple airports, then hit the **Import** button.  |
+| Import DSF...             | Imports a DSF file from disk in either binary, 7z compresssed binary or text formats (requires .txt suffix) |
+| Import Scenery...         | Imports the `apt.dat` file and all DSF files of a scenery pack at once. Pick the folder of the pack. |
+| Import Gateway Extracts... | Only for the moderators of the Airport Scenery Gateway. |
+| Export apt.dat...         | Exports only `apt.dat` data into a single `apt.dat` file. |
 
 ### The Edit Menu ###
 
-| Menu item                 | Description                                           |
-| ------------------------- | ------------------------------------------------------|
-| Undo, Redo                | WED supports multiple levels of undo/redo for map items.  Undo/redo is not available for text editing; instead, simply finish the text edit and then undo. |
-| Cut, Copy, Paste          | Only available for text editing.                      |
-| Clear                     | Deletes the selection                                 |
-| Duplicate                 | Duplicates the selection. Note that this works for hierarchy items, so you can duplicate whole groups of items in the hierarchy pane. |
-| Group, Ungroup            | These group the selection in the hierarchy pane, or break apart any group that is selected. |
-| Split                     | Introduces split points into any side of a polygon or line whose end-points are selected. |
-| Align 	| Align nodes into a straight line. |
-| Match Bezier handles | Automatically match a line or polygon to the shape of another one. |
-| Othogonalize	|	Straightens all sides of a polygon to make exact rectangles, etc. |
-| Make Regular Poly | Makes polygons into rotationally or axially symmetrical shapes. |
-| Merge                     | Merges two selected ATC network nodes into a single node, connecting the incoming routes of both. |
-| Reverse                   | Reverses the winding direction of a polygon. Note that if a polygon is right-side out and is reversed, it will be inside-out and stop rendering. |
-| Rotate                    | Rotates the order of sides on a polygon, which can change the position of facade sides and markings. |
-| Crop Unselected           | Deletes every unselected element from the WED project.  Parents and children of the selected elements in the hierarchy are kept. |
-| Convert to | Convert taxiways, draped polygons, airport line markings or lines into another type of entity of this list. |
-| Move First, Move Up, Move Down, Move Last | Change the ordering of the selected object in the hierarchy pane (e.g., selecting move first will cause the selected element to be highest in whatever group it is in).  |
-| Break Apart APG's        | Break apart .agp groups into individual objects, if all .obj referenced are public and none is missing. |
+| Menu item                 | Key | Description                                     |
+| ------------------------- | --- | ------------------------------------------------|
+| Undo, Redo                | Ctrl+Z, Ctrl+Shift+Z | WED supports multiple levels of undo/redo for map items. While you are typing in a text field, these keys undo and redo your typing instead. |
+| Cut text, Copy text, Paste text | Ctrl+X, Ctrl+C, Ctrl+V | Only available for text editing. |
+| Clear                     |     | Deletes the selection. The Delete and Backspace keys do the same in the map and hierarchy panes. |
+| Duplicate > Duplicate in place | Ctrl+Shift+D | Duplicates the selection. Note that this works for hierarchy items, so you can duplicate whole groups of items in the hierarchy pane. |
+| Duplicate > Duplicate + Move to Airport *'airport'* | | Duplicates the selection into the current airport, and shows the copy on the map. If there is no current airport, the item is named "Copy into current airport" and can not be used. |
+| Group, Ungroup            | Ctrl+G, Ctrl+Shift+G | These group the selection in the hierarchy pane, or break apart any group that is selected. |
+| Split                     | Ctrl+E | Introduces split points into any side of a polygon or line whose end-points are selected. |
+| Align                     | Ctrl+L | Align nodes into a straight line.            |
+| Match Bezier Handles      | Ctrl+Shift+B | Automatically match a line or polygon to the shape of another one. |
+| Orthogonalize             | Ctrl+Q (not on a Mac) | Straightens all sides of a polygon to make exact rectangles, etc. |
+| Make Regular Poly         | Ctrl+Shift+Q | Makes polygons into rotationally or axially symmetrical shapes. |
+| Merge                     | Ctrl+Shift+M | Merges two selected ATC network nodes into a single node, connecting the incoming routes of both. |
+| Reverse                   | Ctrl+Shift+R | Reverses the winding direction of a polygon. Note that if a polygon is right-side out and is reversed, it will be inside-out and stop rendering. |
+| Rotate                    | Ctrl+R | Rotates the order of sides on a polygon, which can change the position of facade sides and markings. |
+| Crop Unselected           |     | Deletes every unselected element from the WED project.  Parents and children of the selected elements in the hierarchy are kept. |
+| Convert To                |     | Convert taxiways, draped polygons, airport line markings, lines, object strings or shapes into another type of entity of this list. Forest Points is for three or more selected objects, and makes a forest with a tree at the place of each. |
+| Break Apart Agp's         |     | Break apart .agp groups into individual objects, if all .obj referenced are public and none is missing. |
+| Move First, Move Up, Move Down, Move Last | Ctrl+Shift+[, Ctrl+[, Ctrl+], Ctrl+Shift+] | Change the ordering of the selected object in the hierarchy pane (e.g., selecting move first will cause the selected element to be highest in whatever group it is in).  |
 
 ### The View Menu ###
 
-| Menu item                 | Description                                           |
-| ------------------------- | ------------------------------------------------------|
-| Zoom World                | Zooms out to see the entire world.                    |
-| Zoom Package              | Zooms to show only the contents of the currently open package. |
-| Zoom Selection            | Zooms in to see the selected items filling the map pane. |
-| Show Line Markings        | Shows a simple color preview of taxiway and line markings for `apt.dat` files. |
-| Show Vertices             | Shows each vertex as a small dot.                     |
-| Pavement Transparency     | Selects a level of transparency for all apt.dat pavement. |
-| Object Density            | Shows a preview of the objects that a user would see at a given object density (set in the Rendering Options window in X-Plane). |
-| Pick Overlay Image        | Creates a new overlay image from disk for reference purposes only. |
-| Toggle World Map          | Turns the low-resolution background world map on or off. When checked, the background map is enabled. |
-| Toggle Terrain            | Toggles background layer of the terrain mesh data from the Global Scenery data files of X-Plane |
-| Toggle Navaids            | Toggles background layer with airport icons and NAVAID locations. |
-| Slippy Map | Toggles OpenStreetMap or ESRI map information. |
-| Toggle Preview            | Toggles semi-realistic preview of objects, AGPs, facades and most other art assets. When checked, these previews are enabled. |
-| Restore Frames            | Resets the frames of the WED editing window to their default position. |
+| Menu item                 | Key | Description                                     |
+| ------------------------- | --- | ------------------------------------------------|
+| Zoom World                | Ctrl+Shift+/ | Zooms out to see the entire world.     |
+| Zoom Package              | Ctrl+Alt+/ | Zooms to show only the contents of the currently open package. |
+| Zoom Selection            | Ctrl+/ | Zooms in to see the selected items filling the map pane. |
+| Show Line Markings        |     | Shows a simple color preview of taxiway and line markings for `apt.dat` files. |
+| Show Vertices             |     | Shows each vertex as a small dot.               |
+| Pavement Transparency     |     | Selects a level of transparency for all apt.dat pavement. |
+| Object Density            | Ctrl+1 to Ctrl+6 | Shows a preview of the objects that a user would see at a given object density (set in the Rendering Options window in X-Plane). |
+| Map Mode                  |     | Chooses what the map shows, like the [editing tabs](#theeditingtabs). |
+| Pick Overlay Image...     |     | Creates a new overlay image from disk for reference purposes only. |
+| Toggle World Map          |     | Turns the low-resolution background world map on or off. When checked, the background map is enabled. |
+| Toggle Navaids            |     | Toggles background layer with airport icons and NAVAID locations. |
+| Toggle Terrain            |     | Toggles background layer of the terrain mesh data from the Global Scenery data files of X-Plane |
+| Slippy Map                |     | Chooses OpenStreetMap, ESRI imagery, your own tile server (Custom) or none of them as the background. Custom needs the "Tile server custom URL" in the Preferences. |
+| Toggle Preview            | Ctrl+P | Toggles semi-realistic preview of objects, AGPs, facades and most other art assets. When checked, these previews are enabled. |
+| 3D Preview Window > Toggle Window | Ctrl+Shift+P | Opens or closes a window that shows the scenery in 3D. |
+| 3D Preview Window > Show Map Area in Preview Window | Ctrl+U | Shows the part of the scenery in the 3D window that the map shows. |
+| 3D Preview Window > Center Map on Preview Camera | Ctrl+Shift+U | Moves the map to the place that you see in the 3D window. |
+| Restore Frames            |     | Shows all panels of the WED editing window again, at their default position and size. |
 
 ### Select Menu ###
 
-| Menu item                 | Description                                           |
-| ------------------------- | ------------------------------------------------------|
-| Select All, Select None   | Select every object in the package or none of them.   |
-| Select Parent/Select Children | Select the parent or children of the current selection in the hierarchy. |
-| Select Polygon            | Given a selected vertex, selects the polygon that contains it. |
-| Select Vertices           | Given a selected polygon, selects its vertices.       |
-| Select Connected 	| Selects disjointed parts of an ATC network. | 
-| Select Degenerate Edges  | Selects ATC edges of zero length (i.e., edges between two points that are on top of one another).  These are good edges to delete or the pack will not pass validation. |
-| Select Double Nodes       | Selects any ATC nodes that overlap each other.  These are good nodes to merge or the pack may not pass validation. |
-| Select Crossing Edges     | Selects ATC edges that cross each other.  These edges should be split or the pack may not pass validation. |
-| Select Local Objects/Library Objects/Laminar Library Objects/Third Party Library Objects/Missing Objects | Selects objects meeting the criteria |
+| Menu item                 | Key | Description                                     |
+| ------------------------- | --- | ------------------------------------------------|
+| Select All, Select None   | Ctrl+A, Ctrl+D | Select every object in the package or none of them. |
+| Select Parent, Select Children | Ctrl+Up, Ctrl+Down | Select the parent or children of the current selection in the hierarchy. |
+| Select Polygon            | Ctrl+Shift+Up | Given a selected vertex, selects the polygon that contains it. |
+| Select Vertices           | Ctrl+Shift+Down | Given a selected polygon, selects its vertices. |
+| Select Connected          |     | Selects disjointed parts of an ATC network.     |
+| Select Degenerate Edges   |     | Selects ATC edges of zero length (i.e., edges between two points that are on top of one another).  These are good edges to delete or the pack will not pass validation. |
+| Select Double Nodes       |     | Selects any ATC nodes that overlap each other.  These are good nodes to merge or the pack may not pass validation. |
+| Select Crossing Edges     |     | Selects ATC edges that cross each other.  These edges should be split or the pack may not pass validation. |
+| Select Local Items, Library Items, Laminar Library Items, Third Party Library Items, Missing Items | | Selects objects meeting the criteria |
 
 ### Airport Menu ###
 
-| Menu item                 | Description                                           |
-| ------------------------- | ------------------------------------------------------|
-| Create Airport            | Creates a new airport within the package.             |
-| Create ATC frequency      | Creates a new ATC frequency for the current airport.  |
-| Create Airport Flow       | Creates a new, empty airport flow for the current airport.   |
-| Create Runway Use         | Adds a runway use rule to the selected flow.          |
-| Create Runway Time Rule   | Adds a new time rule limitation to the current flow.  |
-| Create Runway Wind Rule   | Adds a new wind rule limitation to the current flow.  |
-| Add Metadata	| Add metadata fields such as City, Country, etc. |
-| Update Metadata | Downloads the metadata that the airport is missing (if available). Existing values are kept, and it can be undone. |
-| Edit Airport *[airport]*  | Changes the current airport to the selected one.      |
-| Upgrade Ramps | Auto-update pre X-Plane 10.50 style ramp starts with useful defaults. |
-| Upgrade Jetways | Auto-update pre X-Plane 11 style jetways using discrete objects to X-Plane 11/12 style jetway facades. This is a requirement to create animated, auto-docking jetways in X-Plane 12 |
-| Age Pavement              | Changes all default X-Plane 11 run and taxiways to x-Plane 12 surface types that look either more worn/older or brand new |
-| Mow grass                 | Adds polygons and 2D objects looking like mowed grass to bare-earth surfaces with the airport boundary |
-| Align Airports | Mass-move airports to bring runways into CIFP compliance, for LR internal use only. |
-| Replace Vehicle Objects   | Replace static ground service .objs with X-Plane 11 ground service functions. |
+| Menu item                 | Key | Description                                     |
+| ------------------------- | --- | ------------------------------------------------|
+| Create Airport            | Ctrl+Shift+A | Creates a new airport within the package. |
+| Create ATC Frequency      | Ctrl+F | Creates a new ATC frequency for the current airport. |
+| Create Airport Flow       |     | Creates a new, empty airport flow for the current airport. |
+| Create Runway Use         |     | Adds a runway use rule to the selected flow.    |
+| Create Runway Time Rule   |     | Adds a new time rule limitation to the current flow. |
+| Create Runway Wind rule   |     | Adds a new wind rule limitation to the current flow. |
+| Add Meta Data             |     | Add metadata fields such as City, Country, etc. to the selected airport. |
+| Update Metadata           |     | Downloads the metadata that the airport is missing (if available). Existing values are kept, and it can be undone. |
+| Edit Airport *[airport]*  | Ctrl+Shift+E | Changes the current airport to the selected one. |
+| Upgrade Ramps             |     | Auto-update pre X-Plane 10.50 style ramp starts with useful defaults. |
+| Upgrade Jetways           |     | Auto-update pre X-Plane 11 style jetways using discrete objects to X-Plane 11/12 style jetway facades. This is a requirement to create animated, auto-docking jetways in X-Plane 12 |
+| Upgrade Art               |     | Not available yet.                              |
+| Age Pavement              |     | Changes all default X-Plane 11 run and taxiways to X-Plane 12 surface types that look either more worn/older or brand new |
+| Add Pavement Edges        |     | Not available yet.                              |
+| Mow Grass                 |     | Adds polygons and 2D objects looking like mowed grass to bare-earth surfaces with the airport boundary |
+| Align Airports            |     | Mass-move airports to bring runways into CIFP compliance, for LR internal use only. |
+| Replace Vehicle Objects   |     | Replace static ground service .objs with X-Plane 11 ground service functions. |
 
 ## Property Reference ##
 
@@ -1647,7 +1714,7 @@ X-Plane uses exactly one road definition (a `.net` file) for all roads in a give
 
 ###### links and images ######
 
-[1]:	#gettingstarted
+[1]:	#introductionandsetup
 [2]:	http://pdfcrowd.com/
 [3]:	http://en.wikipedia.org/wiki/Orthophoto "The Orthophoto article on Wikipedia"
 [4]:	http://forums.x-plane.org
@@ -1699,7 +1766,7 @@ X-Plane uses exactly one road definition (a `.net` file) for all roads in a give
 [50]:	http://viewer.nationalmap.gov/viewer/ "The USGS Seamless Server, source of high-quality, public domain orthophotos for the United States"
 [51]:	#figtoolbar
 [52]:	http://www.airnav.com/airports/ "The Airnav (Airport Navigation) Database"
-[53]:	#theeditingtabsandtheattributespane
+[53]:	#theeditingtabs
 [54]:	http://en.wikipedia.org/wiki/Runway#Runway_markings
 [55]:	http://en.wikipedia.org/wiki/Jet_blast
 [56]:	http://en.wikipedia.org/wiki/Approach_Lighting_System
@@ -1707,7 +1774,7 @@ X-Plane uses exactly one road definition (a `.net` file) for all roads in a give
 [58]:	#taxisolid
 [59]:	#bezierpathtools
 [60]:	#appendix:definingtaxisigns
-[61]:	#creatingrunwaysigns
+[61]:	#creatingtaxisigns
 [62]:	#exboundary
 [63]:	#bezierpathtools
 [64]:	#bezierpathtools
