@@ -16591,6 +16591,74 @@ private Q_SLOTS:
 		else		VERIFY_PLACES(p.AtFirst() && p.IsWanted());
 	}
 
+	void onlyTheUsersLayoutIsStored_data()
+	{
+		QTest::addColumn<bool>("wide");						// the user's panels, made on a larger screen. Else there is no layout yet.
+		QTest::addColumn<QString>("does");
+		for (bool wide : { false, true })
+			for (const char * does : { "nothing", "resizes the window", "closes the library at once", "closes the library", "moves the preview" })
+				QTest::addRow("%s, %s", wide ? "wide" : "first start", does) << wide << does;
+	}
+	void onlyTheUsersLayoutIsStored()						// not what the system makes of the panels when it maximizes the window
+	{
+		QFETCH(bool, wide);
+		QFETCH(QString, does);
+		GUI_SetPrefString("qt", "document_panels", "");
+		SetDefaultWindow(0, 0);
+		Doc doc = NewDoc();
+		auto fills = [&] { const XWinQtImpl * im = ImplOf(doc.w); return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2; };
+		QTRY_VERIFY(fills());
+		string layout;
+		const int library = 600, properties = max(1000, ImplOf(doc.w)->width() - 700);		// together too wide for this screen
+		if (wide)
+		{
+			// No window can be that large here, so the numbers in Qt's data are changed: for each side which one it is, and its width
+			QByteArray state = ImplOf(doc.w)->saveState(XWinQtImpl::layout_version);
+			auto numbers = [](quint32 side, quint32 width) { const quint32 two[] = { qToBigEndian(side), qToBigEndian(width) }; return QByteArray((const char *) two, sizeof(two)); };
+			const Panels p(doc);
+			const QByteArray left = numbers(0, p.library->width()), right = numbers(1, p.properties->width());
+			QVERIFY(state.count(left) == 1 && state.count(right) == 1);
+			state.replace(left, numbers(0, library)).replace(right, numbers(1, properties));
+			layout = state.toBase64().toStdString();
+		}
+		CloseAll();
+		GUI_SetPrefString("qt", "document_panels", layout.c_str());
+
+		doc.name = NewPackage();
+		gPackageMgr->Rescan();
+		mStart->OpenPackage(doc.name);
+		string package;
+		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, package);
+		if (does == "closes the library at once") Panels(doc).library->close();
+		QTRY_VERIFY(fills());
+		QTest::qWait(300);
+		{
+			const Panels p(doc);
+			if (wide && p.library->isVisible()) VERIFY_PLACES(p.AllInside() && p.library->width() < library);
+			if (does == "closes the library") p.library->close();
+			if (does == "moves the preview") p.im->addDockWidget(Qt::RightDockWidgetArea, p.preview);
+			if (does == "resizes the window")
+			{
+				doc.w->Resize(1000, 560);
+				QTRY_VERIFY(!p.im->isMaximized() && p.im->QWidget::width() == 1000);
+			}
+			QTest::qWait(50);
+		}
+		CloseAll();
+		const string stored = GUI_GetPrefString("qt", "document_panels", "");
+		if (does == "nothing" || does == "resizes the window")
+		{
+			QCOMPARE(stored, layout);
+			return;
+		}
+		QVERIFY(stored != layout);
+		doc = NewDoc();
+		QTRY_VERIFY(fills());
+		const Panels p(doc);
+		if (does == "moves the preview")	VERIFY_PLACES(p.library->isVisible() && p.im->dockWidgetArea(p.preview) == Qt::RightDockWidgetArea);
+		else								VERIFY_PLACES(!p.library->isVisible() && p.preview->isVisible());
+	}
+
 	void userLayoutComesBack_data()
 	{
 		QTest::addColumn<QString>("panel");
@@ -16656,16 +16724,13 @@ private Q_SLOTS:
 	void panelsStayInTheSession_data()
 	{
 		QTest::addColumn<int>("stored");					// 0: a new document
-		QTest::addColumn<bool>("early");
-		QTest::addColumn<bool>("full");
-		QTest::newRow("new, full screen") << 0 << false << true;
-		QTest::newRow("stored, maximized inside of Show(), full screen") << 900 << true << true;
+		QTest::newRow("new") << 0;
+		QTest::newRow("stored, maximized inside of Show()") << 900;
 	}
 	void panelsStayInTheSession()							// The window can get other sizes later. That is no reason to put the panels back where they were at the opening.
 	{
 		QFETCH(int, stored);
-		QFETCH(bool, early);
-		QFETCH(bool, full);
+		const bool early = stored != 0;
 		if (IBM && early) QSKIP("NOT TESTED: here QWindow::geometry() is what Windows says, so a made-up size reaches no widget, and the real one is no news for Qt then");
 		GUI_SetPrefString("qt", "document_panels", "");
 		auto fills = [](const Doc& doc) { const XWinQtImpl * im = ImplOf(doc.w); return im->isMaximized() && im->width() >= im->screen()->availableGeometry().width() - 2; };
@@ -16732,14 +16797,11 @@ private Q_SLOTS:
 		told.now = p.im->windowHandle()->windowStates();
 		p.im->windowHandle()->installEventFilter(&told);
 		auto is = [&](Qt::WindowStates s) { return !APL || told.now == s; };
-		if (full)
-		{
-			p.im->showFullScreen();
-			QTRY_VERIFY(p.im->isFullScreen() && is(Qt::WindowFullScreen));
-			QTest::qWait(300);
-			QVERIFY(!p.library->isVisible());
-		}
-		if (full && APL)									// this only leaves the full screen: the system gives back the window as it was, maximized
+		p.im->showFullScreen();
+		QTRY_VERIFY(p.im->isFullScreen() && is(Qt::WindowFullScreen));
+		QTest::qWait(300);
+		QVERIFY(!p.library->isVisible());
+		if (APL)											// this only leaves the full screen: the system gives back the window as it was, maximized
 		{
 			p.im->showNormal();
 			QTRY_VERIFY(!p.im->isFullScreen() && !is(Qt::WindowFullScreen));
@@ -31586,6 +31648,14 @@ private Q_SLOTS:
 		if (stored) ImplOf(doc.w)->showMaximized();
 		QTRY_VERIFY2(fills(), where().constData());
 		WaitUntilOpened(doc);
+		if (stored)									// the small window has made the panels narrow, not the user. So they have their first widths when it opens again
+		{
+			const QStringList size = save().mid(0, 2);
+			reopen();
+			QTRY_VERIFY2(fills(), where().constData());
+			QCOMPARE(save().mid(0, 2), size);
+			if (ImplOf(doc.w)->width() >= 1366) VERIFY_PLACES(Panels(doc).IsWanted());
+		}
 		const int panes = right();
 		const QStringList prefs = save();
 		if (!stored)								// what an older version makes of it is as wide as the panel wants to be. On a small screen it is narrower

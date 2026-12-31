@@ -433,3 +433,4 @@
 2026-12-31 | fix | `WED_MapFrame`: the row behind ">>" stays open while the keyboard is in the bar, the Tab key follows the order of the options, and the tilt buttons have tool tips → wed-map-and-tce.md, decision 377
 2026-12-31 | fix | Options of the map's tools keep decimals and units in the prefs, and hidden ones aren't stored → wed-map-and-tce.md, decision 380; its entry in the punch list is gone
 2026-12-31 | update | Qt alone decides how wide the panels are in a small window; the layout is restored once, before the window is shown → gui-framework.md, wed-ui-panes.md, decision 360
+2026-12-31 | fix | The layout of the panels is stored only if the user has changed it, not if the system has maximized the window → wed-ui-panes.md, decisions 174 and 360

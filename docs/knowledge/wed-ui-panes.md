@@ -194,7 +194,7 @@ the window has its size and the panels their layout. `Maximize` comes after `Set
 wide panel narrower for good. KWin on X11 maximizes a window that fills the whole screen when it appears; the stored size stays as it is, but a save then stores it as maximized.
 
 The layout of the dock panels is per user, not per document: `XWin::GetPanelLayout()` in the global pref `qt/document_panels`, read by the constructor and
-written by the destructor if it has changed, so of those the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
+written by the destructor if the user has changed it, so of those the document that closes last decides. Raise `XWinQtImpl::layout_version` in `XWin.qt.h` when WED gets other panels; stored layouts are then forgotten. View > Restore
 Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for the window as it is now.
 
 **Sizes of the panels at first** (`XWin::AddPanel`, see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth)):
@@ -205,7 +205,9 @@ Frames (`wed_RestorePanes`) puts them back where they were added, with sizes for
   given it its size, if that takes less than 150 ms, and in a smaller window it shares out what there is, so the tabs of the properties can have arrows there. Tests: `userLayoutComesBack`, `layoutOnSmallerScreen`, `newDocumentPanels`, `maximizedPanels`.
 - **On Windows `Show()` maximizes the window, but Qt gives the widget the new size only from the event loop,** though `QWindow` has it at once. Whatever lays out the window until then can make it as small as its panels need, and it stays so.
   `XWinQtImpl::ShowWindow` therefore gives the widget that size itself (tests: `maximizedBeforeQtKnows`, simulated; `wideLayoutMaximizedLate` on Windows).
-- **The destructor stores the layout only if it differs from the one right after `Show()`** (`mPlacedPanels`): what a small window makes of the panels is nothing for the next document (test: `maximizedPanels`, "larger"). If the system maximizes the window later, it always differs.
+- **The destructor stores the layout only if the user has changed the panels** (`XWin::HasUserLayout`): what a small window makes of them is nothing for the next document (tests: `onlyTheUsersLayoutIsStored`, `maximizedPanels`, "larger").
+  `saveState` has the widths in it, so it differs after each new size of the window, and Linux maximizes only after `Show()`. `XWinQtImpl::shown_layout` therefore follows the size of the window, as long as the layout just before that was still the same.
+  Whatever changes the size of a panel without the user and without a new size of the window would be stored.
 
 `GUI_Window::SetBoundsSafe` puts a window entirely on one screen and shrinks it if necessary, unless it covers two
 (`XWin::LimitToScreen`). That must not reach the file: store

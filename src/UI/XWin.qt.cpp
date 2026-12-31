@@ -118,6 +118,8 @@ public:
 			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup)
 				QMetaObject::invokeMethod(qApp, &XWinQtImpl::LoseAnyGrab, Qt::QueuedConnection);	// not a tool tip. Not at once: commands that waited for it would run inside show
 		}
+		if (e->type() == QEvent::Resize)	// Qt lays out the panels before the window itself sees this
+			if (XWinQtImpl * w = dynamic_cast<XWinQtImpl *>(object)) w->as_shown = w->owner && !w->owner->HasUserLayout();
 		if (object != qApp) return false;
 		if (e->type() == QEvent::ApplicationStateChange)
 		{
@@ -251,6 +253,7 @@ void	XWinQtImpl::ShowWindow(void)
 	}
 	if (owner)						// else they are gone with it
 		for (QDockWidget * dock : floating) dock->show();
+	if (owner && !panels.empty() && shown_layout.empty()) shown_layout = owner->GetPanelLayout();
 	raise();
 	activateWindow();
 	showing = false;
@@ -347,6 +350,7 @@ bool	XWinQtImpl::event(QEvent * e)
 		if (owner && ready) owner->Activate();
 		break; }
 	case QEvent::Resize:				// the layout has resized the content by now
+		if (as_shown && owner && !shown_layout.empty()) shown_layout = owner->GetPanelLayout();
 		if (ready) SendSize();
 		break;
 	case QEvent::ThemeChange:			// Qt tells only windows, and a docked panel would keep the buttons of its title: black ones on black

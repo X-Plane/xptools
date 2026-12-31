@@ -324,7 +324,8 @@ void	XWinQtImpl::SizePanels(void)
 }
 
 // If a hidden window is to be maximized and is too small for its layout, Qt keeps a copy for when it is larger. restoreState deletes what the copy points to,
-// so Qt would crash with it later. This is the only public call that has Qt forget the copy. A panel without a place changes nothing else.
+// so Qt would crash with it later. This is the only public call that has Qt forget the copy. A panel without a place changes nothing else,
+// but it must be gone right after this: Qt makes it a child, and shows it from the event loop if the window is visible.
 bool	XWinQtImpl::RestoreLayout(const QByteArray& layout)
 {
 	EndPanelDrags();
@@ -355,6 +356,11 @@ string	XWin::GetPanelLayout(void) const
 	for (const XWinQtImpl::Panel& p : mImpl->panels)
 		if (!mImpl->IsAtSide(p) && mImpl->strips[1]->actions().contains(p.button)) layout += "|" + p.dock->objectName().toStdString();
 	return layout;
+}
+
+bool	XWin::HasUserLayout(void) const
+{
+	return !mImpl->shown_layout.empty() && GetPanelLayout() != mImpl->shown_layout;
 }
 
 bool	XWin::SetPanelLayout(const string& layout)

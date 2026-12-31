@@ -69,7 +69,6 @@ private:
 														// Older versions have splitters there. The third also says how high the properties are at first.
 	int							mOldSplitRoom[4];		// what each of these left up to the next one or the edge, when the document was opened
 	WED_Document *				mDocument;
-	string						mPlacedPanels;			// their layout when the window was shown
 	WED_MapPane *				mMapPane;
 	WED_MapPreviewPane *		mMapPreviewPane;
 	WED_MapPreviewWindow *		mMapPreviewWindow;
