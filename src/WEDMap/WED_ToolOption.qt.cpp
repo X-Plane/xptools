@@ -401,6 +401,7 @@ void	WED_ToolOption::SetSizes(void)
 	if (mButton && mInfo.prop_kind != prop_TaxiSign) mButton->setMaximumWidth(24 * fm.averageCharWidth());		// Qt cuts a longer text in the middle
 	if (mList)
 	{
+		mList->setIconSize(QSize(fm.height(), fm.height()));		// pictures of lines are higher in a table, and here the bar would be so with them
 		int widest = 0;
 		for (int n = 0; n < mList->count(); ++n) widest = max(widest, fm.horizontalAdvance(mList->itemText(n)));
 		const int letter = max(1, fm.horizontalAdvance('X')), letters = max(1, min(12, (widest + letter - 1) / letter));		// Qt counts in this one

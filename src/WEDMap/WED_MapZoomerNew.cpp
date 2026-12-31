@@ -307,6 +307,7 @@ void	WED_MapZoomerNew::SetPixelBounds(
 					double	inRight,
 					double	inTop)
 {
+	if (inRight <= inLeft || inTop <= inBottom) return;		// the next zoom would divide by it
 	++mCacheKey;
 	mPixels[0] = inLeft;           // there is some redundancy here ...
 	mPixels[1] = inBottom;

@@ -2453,3 +2453,24 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **What the user has changed** is found by comparing: if the layout just before the window gets another size is the one that it was shown with, the one just after it takes its place. So it doesn't matter when the system maximizes the window. On Linux that is after `Show()`, and at first each new document stored what its screen had made of the panels: a library of 600 was 345 after a look at 1366. Not chosen: a time after the opening in which all counts as the system's, as `GUI_Window` has it for the size of the window. It could lose a quick change of the user, or store one of a slow system.
 - **Reverse:** the commit. `SetPanelLayout` would have to come after `Show()` again.
 
+
+## 390. Screenshots of the map show the buttons on it, and not the tools beside it (2026-12-31, part 10, task 6)
+
+- **Question:** the regions "window" and "map" of `capture_screenshot` were WED's own drawing, with the tools and their options in it. Now these are Qt widgets round the map. What should an agent see?
+- **Choice:** both regions are the OpenGL area, as before, with the tilt buttons that lie on it. "full" shows all the rest. So the coordinates of a click are still those of the picture, in both spaces.
+- **Not chosen:** a region with the tools and the bar. The bar is as wide as the window, so that would be "full" again.
+- **Goes with it:** a click of an agent on a tilt button reaches the button, not the map below it. `origin_in_window` in the answer was always 0, 0 now, and is gone.
+- **Reverse:** `capture_screenshot` in `WED_MCPToolsMap.cpp`.
+
+## 391. What is typed in an option of a tool is also kept at Undo and Redo (2026-12-31, part 10, task 6)
+
+- **Question:** Undo drops what is half typed in the hierarchy and the properties. And in the options of a tool?
+- **Choice:** it is saved, as before any other command. It is no data of the document, so Undo couldn't bring it back or take it away. While the keyboard is in the field, Ctrl+Z is for the text in it anyway.
+- **Reverse:** `WED_DocumentWindow::EndEdits`.
+
+## 392. Pictures of lines are smaller in the options than in the properties (2026-12-31, part 10, task 6)
+
+- **Question:** a list with pictures of lines ("Markings", "Lights") was 4 points higher than the other options, so the map got smaller with Taxiway, Hole, Boundary and Taxilines.
+- **Choice:** there the pictures are as high as the text. The bar keeps its height, and the map its size.
+- **Not chosen:** a bar that is always as high as such a list. It takes room from the map with every tool.
+- **Reverse:** `setIconSize` in `WED_ToolOption::SetSizes`, and a higher `Strut` in `WED_MapFrame.qt.cpp`.

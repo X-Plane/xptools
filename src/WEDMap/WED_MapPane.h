@@ -26,20 +26,16 @@
 
 
 #include "CompGeomDefs2.h"
-#include "GUI_Pane.h"
-#include "GUI_Listener.h"
 #include "GUI_Commander.h"
-#include "GUI_Packer.h"
+#include "GUI_Listener.h"
 
 #include <stdint.h>
 
-class GUI_ToolBar;
+class GUI_Pane;
 class WED_Map;
+class WED_MapFrame;
 class WED_MapToolNew;
 class WED_MapLayer;
-class GUI_Table;
-class GUI_TextTable;
-class WED_ToolInfoAdapter;
 
 class	WED_StructureLayer;
 class	WED_ATCLayer;
@@ -56,6 +52,7 @@ class	IResolver;
 class	IDocPrefs;
 class	WED_Archive;
 class	WED_SlippyMap;
+class	XWin;
 #if WITHNWLINK
 class	WED_NWInfoLayer;
 #endif
@@ -74,6 +71,9 @@ enum {
 
 /*
 
+	The map with its layers and tools, and the widgets round it. It is no pane itself: WED_Map is one, and belongs to the pane that it is put in.
+	Delete this before that pane. The widgets go into the window, so make it before the window's first panel.
+
 	Note: the map pane is _not_ a commander.  Commanders participate in focus in a direct chain -- that is, two commanders can't "share" focus.  But
 	the map pane has to share focus with the property panes...that is, while keyboard focus is in the property pane, the map pane still has to be
 	in the chain so that some of the menu items, like "show terrasever" work.  So...we develop a separate set of APIs and let the document window
@@ -81,10 +81,10 @@ enum {
 
 */
 
-class	WED_MapPane : public GUI_Packer, public GUI_Listener, public GUI_Commander {
+class	WED_MapPane : public GUI_Listener {
 public:
 
-						 WED_MapPane(GUI_Commander * cmdr, double log_bounds[4], IResolver * resolver, WED_Archive * archive);
+						 WED_MapPane(GUI_Commander * cmdr, XWin * window, GUI_Pane * root, double log_bounds[4], IResolver * resolver, WED_Archive * archive);
 	virtual				~WED_MapPane();
 
 			void		ZoomShowAll(void);
@@ -95,14 +95,15 @@ public:
 
 			void		SetResource(const string& r, int res_type);
 
-			GUI_Pane *	GetTopBar(void);
+			WED_MapFrame *		GetFrame(void) { return mFrame; }
+			void				SyncOptions(void);								// after code has set a property of a tool. Before that, call EndEdit(true) of the frame
 
-			// The map itself (its pixel space is window GL coordinates) and the toolbar's tools, for automation.
+			// The map itself (its pixel space is window GL coordinates) and its tools, for automation.
 			WED_Map *			GetMap(void) { return mMap; }
 			int					CountTools(void) const { return mTools.size(); }
-			WED_MapToolNew *	GetNthTool(int n) const { return mTools[n]; }	// NULL for empty toolbar slots
-			int					GetCurrentTool(void) const;
-			void				SetCurrentTool(int n);							// as if its toolbar button was clicked
+			WED_MapToolNew *	GetNthTool(int n) const { return mTools[n]; }	// NULL for a place without a button
+			int					GetCurrentTool(void) const { return mCurrentTool; }
+			void				SetCurrentTool(int n);							// as if its button was clicked: also ends what the tool was doing if it is the current one
 
 			int				Map_KeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)	 	;
 			int				Map_HandleCommand(int command) 									;
@@ -138,11 +139,8 @@ private:
 #if WITHNWLINK
 	WED_NWInfoLayer *		mNWInfoLayer;
 #endif
-	GUI_ToolBar *			mToolbar;
-
-	GUI_Table *						mTable;
-	GUI_TextTable *					mTextTable;
-	WED_ToolInfoAdapter *			mInfoAdapter;
+	WED_MapFrame *			mFrame;
+	int						mCurrentTool;
 
 	IResolver *				mResolver;
 	int						mTabFilterMode;

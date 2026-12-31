@@ -210,7 +210,7 @@ Linux distro and a clean macOS install.
 See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#tls--certificates).
 
 ### Wayland: Return in the list of a tool option may also reach the map
-Found by reading, 2026-12-31, never seen. It needs an option of a map tool in a `WED_ToolOption`; so far only the texture editor has some.
+Found by reading, 2026-12-31, never seen. It is about the options of the map's tools.
 Qt picks and closes a list at the `ShortcutOverride` of Return. If the window keeps the keyboard while the list is open, as KWin 5.24 often does, the `KeyPress` then goes to the widget with the focus.
 After a click on the list's box that is still the map, and there Return ends the shape that is being drawn. On X11 and Windows the list has the keyboard, so nothing happens.
 How to notice: draw half a shape, open a list in the options with the mouse and choose with the arrow keys and Return. The shape is finished, too early.
@@ -404,16 +404,6 @@ for the height that it had before the layout was restored, so the row can lie be
 Fix direction: `WED_HierarchyPanel::Reveal` once more when the tree is shown, if something was selected while it was covered.
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
 
-### Text tables share their double-click state
-The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table. Only the options of the map's tools are such tables now,
-so it takes two quick clicks in two document windows. Goes away when these options are Qt widgets.
-See [gui-framework.md](knowledge/gui-framework.md).
-
-### Table cell-edit trap holds raw pointers
-Tables in the window root's `mTrap` set are removed only by their own `TrapNotify`; deleting a
-table mid-edit leaves a dangling pointer for the next click. That concerns the options of the map's tools only, which live as long as their window. Goes away with them.
-See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
-
 ### File cache serves truncated downloads as valid
 `RAII_FileHandle::path()` returns `""`, so failed-write cleanup deletes nothing, and a disk-write
 failure still reports `cache_status_available`.
@@ -585,19 +575,6 @@ Likely fix direction: refuse or complete such files where they are loaded (`WED_
 `WED_LibraryPreview::SetResource` sets the height to 0 for an `.agp`. A facade of the new kind keeps the last height, so it
 is drawn without storeys and its text says "h=0m" until the user drags with the right button. Old behaviour, not from the Qt port.
 
-### Two screens of different scale: old text fields can measure for the wrong one
-From source, 2026-12-25, not tried: the pixel scale (`GUI_SetPixelScale`, `src/GUI/GUI_PixelScale.cpp`) is one global number, which each OpenGL widget sets when it draws. Between frames it is
-that of the widget drawn last, for example the library preview on another screen than the document. `GUI_TextField::MeasureString`
-(`src/GUI/GUI_TextField.cpp:433`) also measures outside of a frame, for a click or a key, and the fonts are per scale. So the cursor could
-be placed a little off. Goes away with the old text fields.
-See [gui-framework.md](knowledge/gui-framework.md#hidpi-and-scaling).
-
-### Accessibility tools: pressing a strip button leaves an open edit open
-From source, 2026-12-25, not tried: a screen reader that presses the button of a panel triggers its action without `nextCheckState`
-(`src/UI/XWinPanelStrip.qt.cpp`), so `XWin::PanelButton` isn't called, and an open cell edit in WED's own panes stays open. The panel does
-show or hide. It also works while WED is busy. In the hierarchy and the properties nothing is lost: hiding them, or the next command, saves. What is left goes away when the options of the map's tools are Qt widgets.
-See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
-
 ### Right-to-left languages: a cut picture of lines in the properties loses the wrong end
 `WED_PropertyDelegate.qt.cpp` always keeps the left part. WED has no such language today.
 
@@ -726,7 +703,7 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-dif
 
 ### GUI → WED layering violations
 `GUI/GUI_TextTable.cpp` includes `WED_UIDefs.h`, `WED_ToolUtils.h`, `WED_Sign_Editor.h`,
-`WED_Line_Selector.h`, `WED_Road_Selector.h`. Only the options of the map's tools need them still. Move the WED-specific editors/theming to the WED side (principle 8).
+`WED_Line_Selector.h`, `WED_Road_Selector.h`. Nothing in WED uses that class any more. Goes away with it.
 See [wed-design-principles.md](knowledge/wed-design-principles.md#8-wed-is-strictly-layered-on-top-of-gui).
 
 ### Reverse and Rotate work twice if a polygon and its ring are both selected

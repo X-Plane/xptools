@@ -140,10 +140,10 @@ import dialog" case in the comment, and it's handled.
   edit (`KillEditing(true)` → `AcceptEdit` → an undoable model change) if the click is outside
   the table. So clicking elsewhere commits the edit before the clicked widget sees the click.
   Something that changes how the text in an open edit is read, as the length unit does, must call `WED_DocumentWindow::EndAllEdits` **before** the change, or
-  "45" typed as meters is saved as 45 feet. For these tables that calls `GUI_TextTable::EndAllEdits`, which does it in all windows; the last one with an edit then has the application's focus until another becomes active.
+  "45" typed as meters is saved as 45 feet. `GUI_TextTable::EndAllEdits` is for these tables, and isn't called from there any more as WED has none.
   A click in a Qt panel doesn't come through here; there `GUI_TextTable::EndOpenEdits` does it, see [Qt panels](#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
   Nothing removes a pane from `mTrap` except its own `TrapNotify` returning 0. Deleting a table
-  while it is trapped leaves a dangling pointer for the next click. (On [the punch list](../bug-punch-list.md).)
+  while it is trapped leaves a dangling pointer for the next click.
 - `GUI_TABLE_CONTENT_RESIZED` / `GUI_TABLE_SHAPE_RESIZED` received by `GUI_Table` call
   `KillEditing(false)`, which **discards** the in-progress edit. `ScrollH`/`ScrollV`, which
   `GUI_Table::SetBounds` also calls on every resize, call `KillEditing(true)`, which **commits**
@@ -315,7 +315,7 @@ WED's import and export dialogs are `QDialog`s and work the same way: applicatio
   broadcaster, and it asks a `GUI_TextTableProvider` for `GUI_CellContent` structs. Cell types
   in `GUI_CellContentType` include WED-specific ones (`gui_Cell_TaxiText`,
   `gui_Cell_RoadType`, `gui_Cell_LineEnumSet`).
-- Only the map's tool options use all this now: `WED_ToolInfoAdapter` is both the geometry and the provider. The properties are a `QTableView`, see
+- **Nothing in WED uses all this any more,** only tests do. The options of the map's tools are widgets ([wed-map-and-tce.md](wed-map-and-tce.md#widgets-round-the-map-wed_mapframe)), and the properties are a `QTableView`, see
   [wed-ui-panes.md](wed-ui-panes.md#table-of-properties-wed_propertydelegateqt). The broadcast messages (`GUI_TABLE_*`,
   `GUI_SCROLL_CONTENT_SIZE_CHANGED`) are how content, table and scroller stay in
   sync. The table is not a "two-column" widget, whatever the old doc said.
@@ -543,11 +543,11 @@ TSAN_OPTIONS=allocator_may_return_null=1:suppressions=$PWD/test/qt/tsan.supp:log
 A window that draws with OpenGL can have `QDockWidget`s round its content (`XWin::AddPanel`). Today only document windows have some: the
 library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibrary)), the hierarchy ([wed-ui-panes.md](wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel)) and the properties.
 
-**Widgets that are no panels** (only `WED_MapFrame` uses them, which isn't in WED's window yet): `XWin::AddContentTools` puts one beside the content and one over its top right corner, `XWin::AddTopBar` a `QToolBar` across the whole window. Call them before `AddPanel`.
+**Widgets that are no panels** (the map's tools and options, `WED_MapFrame`): `XWin::AddContentTools` puts one beside the content and one over its top right corner, `XWin::AddTopBar` a `QToolBar` across the whole window. Call them before `AddPanel`.
 - The central widget is then a box with a grid, and `XWinQtImpl::content` is in it. `content` is still the OpenGL widget, everywhere. **`content->geometry()` is its place in that box, not in the window**: take `mapTo` or `XWin::GetContentRect`.
 - The widget beside the content always has the width of its size hint, also beside a wide panel: `AddContentTools` makes its horizontal policy `Fixed`, so don't give it another one later, nor a `setMinimumWidth` below the hint, which undoes it. If the hint changes, the widget must
   call `updateGeometry` (test: `toolsKeepTheirWidth`).
-- The least height of the window is that of the content, the menu bar and the top bar (`SetLeastHeight`). The widget beside the content is as high as that and asks for no height itself, so it gets cut in a low window.
+- The least height of the window is that of the content, the menu bar and the top bar (`SetLeastHeight`), also after the bar has become higher. The widget beside the content is as high as that and asks for no height itself, so it gets cut in a low window.
 - Tests: `contentTools`, `cornerIsOnTop`, `topBar`, `panelsStillTakeRoom`, `leastHeightWithTools`, and `grabWithTools` for the picture.
 
 **Two sizes.** Without panels they are the same, so a mistake shows only in windows that have some.
@@ -706,7 +706,6 @@ The metadata update, `WED_MetadataDialog.qt.cpp`, the apt.dat import, `WED_AptIm
 - **Application-modal and shown with `show()`**, except for the results of a validation (`setModal(true)`; window-modal would be a sheet on the Mac). The MCP server can still change the document or run another
   command: keep object IDs and `Fetch` them again, and expect that the object is gone.
 - **Open edits need no care here:** the command that opens it has saved them (`WED_DocumentWindow::HandleCommand`), and so has the loss of the focus when the user goes to it.
-  That is so for the panels. The options of the map's tools are still a `GUI_TextTable`: there `GUI_QtFocus` and `GUI_Window::PanelButton` end the edit, and for the unit of length `EndAllEdits`.
 - **Call `setDefault` on a button only when it is in the dialog's layout.** Before that it finds no dialog, and Qt makes another button the default one when it shows the dialog.
 - **Tab in a `QDialogButtonBox` goes round in the order on the screen,** which depends on the desktop, and the box sets that again after each `addButton` and each change of the style. The order of adding only
   decides where Tab comes in. If Cancel must be last, call `setTabOrder` after the box is in the dialog's layout, as both Gateway dialogs do. Before that it doesn't last. Test all four layouts, with a style

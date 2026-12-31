@@ -95,7 +95,6 @@ the name of a runway, see [below](#reading-and-writing-a-property-without-a-ui-w
 Alt or Ctrl (Cmd on a Mac) at the end of an edit, and "Copy to All Selected Objects", make `WED_PropertyModel::setData` write with `AllRole`: to every selected
 `WED_Thing` that has a property **with the same name and the same `prop_kind`**, where it may be edited. Nothing checks the
 enum domain before the setter does. For a non-exclusive `prop_EnumSet` the whole set of the **clicked cell** is written to all targets. It is not a per-object toggle.
-The map's tool options (`GUI_TextTable`) have the same keys, but only one object.
 
 ### The property UI binds to property names as strings
 `WED_ReadProperty` treats `"Locked"` and `"Hidden"` apart, to say whether a parent is locked or hidden (`inherited`) and to refuse them for the rings of polygons.
@@ -170,10 +169,10 @@ One window per open package. `WED_StartWindow::HandleCommand(wed_OpenPackage)` c
 `WED_Document` and a `WED_DocumentWindow`, with the **app** as commander parent (`GetCmdParent()`
 of the start window, not the start window itself). The pair is tracked in the static `sDocs` so a
 second open just `Show()`s the existing window. Around the map there are Qt dock panels: at the left the library and its preview (`WED_LibraryPanel`), one below the other;
-at the right the hierarchy (`WED_HierarchyPanel`) and below it the properties (`WED_PropertyPanel`). The OpenGL area in the middle is a `GUI_Packer` with the map's
-top bar and `WED_MapPane`, nothing else.
+at the right the hierarchy (`WED_HierarchyPanel`) and below it the properties (`WED_PropertyPanel`). The OpenGL area in the middle is the map alone (`WED_Map`). Its tools, their options and
+the buttons that tilt it are widgets too, but no panels: [wed-map-and-tce.md](wed-map-and-tce.md#widgets-round-the-map-wed_mapframe).
 
-Cross-wiring happens in the constructor and depends on order. The map is made before the library panel, which
+Cross-wiring happens in the constructor and depends on order. The map is made first, as its bar and tools have to be in the window before the first panel (`XWin::AddTopBar`), and as the library panel
 gets it in its constructor and gives it the selected item. The properties
 are made last, below the hierarchy, and get the map's mode. Each panel is a
 listener on the archive. The old splitters, window rect, map state, preview-window state,
@@ -215,11 +214,11 @@ resizes the window. A maximized window also keeps its stored size, unless it is 
   `main_split2` also counts from the left, but the pane is at the right of it: what stays is the width of that, so the number changes with the width of the window (test: `oldWindowPrefsStay`). All are limited so that an older
   version shows no pane of no size (`OldSplit`). Opening and saving at the same size changes none of them. Those outside the stored size count as not stored (`mStoredSplit` is -1). A save then
   writes the default ones of the older versions, and for `main_split2` the width that the panel wants, not the smaller one that a small window gives it (test: `uselessSplittersAreReplaced`).
-- The content, which is the map with the bar of the tools above it, can get as small as `SetMinContentSize` says, 200 x 200. What has too little room is left to Qt.
+- The map can get as small as `SetMinContentSize` says, 200 x 200. What has too little room is left to Qt.
 
-**Open edits:** `WED_DocumentWindow::EndEdits` ends those of all panels: before each command (dropped at Undo and Redo, else saved), at `msg_DocWillClose`, and after a button of the
+**Open edits:** `WED_DocumentWindow::EndEdits` ends those of all panels and of the tool's options: before each command (dropped at Undo and Redo, else saved; an option is always saved, as it is no data of the document), at `msg_DocWillClose`, and after a button of the
 panels (`PanelButton`). A new panel with an editor goes in there. What saves, exports or closes and is no dispatched command has to call it first, as the MCP server does.
-- `EndAllEdits` saves in all documents and in the options of the map's tools, before something changes how typed text is read (the unit of length).
+- `EndAllEdits` saves in all documents, before something changes how typed text is read (the unit of length).
 - A click elsewhere, a dialog or another window takes the focus, and then Qt saves. So the dialogs that change the document or the selection need no call of their own.
 - What takes no focus and is no command, such as a change by the MCP server, is up to the panels: before one fills its view with other rows, it saves (`WED_PropertyPanel::Refill`, `WED_HierarchyPanel::SaveAndCatchUp`).
 - **While a popup of the table is open** (a list, several choices, a sign), Qt gives no shortcut to the window: it takes the popup for the active one (`qWidgetShortcutContextMatcher`), so Ctrl+S and Ctrl+Z do nothing until it is closed. On the Mac the menu bar may get them (not tried); then the command ends the edit as usual (test: `shortcutUnderPopup`, which prints what it found).
@@ -519,7 +518,7 @@ editor use `PopupMenuDynamic`.
 
 Library selection is **not** document state and is **not** undoable.
 `Select` pushes the resource to `WED_LibraryPreviewWidget::SetResource` and to
-`WED_MapPane::SetResource`, which arms the matching create tool **and switches the map toolbar to it**.
+`WED_MapPane::SetResource`, which arms the matching create tool **and makes it the current tool**.
 **The preview has two classes.** `WED_LibraryPreview` draws and keeps angles, sizes and zoom. It knows no Qt and no window, and owns nothing in OpenGL.
 `WED_LibraryPreviewWidget` is the panel: the picture (an `XWinQtCanvas`), the variant button on it, the text below it, and "Select an item in the library" over it while nothing is selected. Both have `Qt::WA_LayoutUsesWidgetRect`: the Mac's style keeps room round a button, hidden or not, and the picture showed at the edges of the text.
 - **Who deletes what:** the window owns both widgets, the library's and this one, and deletes them with its panels, which can be after the document's managers are gone. `~WED_LibraryPanel` calls `Detach`, which deletes the

@@ -29,6 +29,7 @@
 #include "WED_Messages.h"
 #include "WED_UndoMgr.h"
 #include "WED_AptIE.h"
+#include "WED_MapFrame.h"
 #include "WED_MapPane.h"
 #include "WED_LibraryPanel.h"
 #include "WED_HierarchyPanel.h"
@@ -41,7 +42,6 @@
 #include "WED_ToolUtils.h"
 #include "GUI_Menus.h"
 #include "GUI_Prefs.h"
-#include "GUI_TextTable.h"
 
 #include "WED_ConvertCommands.h"
 #include "WED_DSFImport.h"
@@ -109,27 +109,13 @@ WED_DocumentWindow::WED_DocumentWindow(
 //	DebugAssert(root);
 //	DebugAssert(s);
 
-	GUI_Packer * packer = new GUI_Packer;
-	packer->SetParent(this);
-	packer->SetSticky(1,1,1,1);
-	packer->Show();
-	int		splitter_b[4];
-	GUI_Pane::GetBounds(splitter_b);
-	packer->SetBounds(splitter_b);
-
 	/****************************************************************************************************************************************************************
-	 * MAP VIEW
-	****************************************************************************************************************************************************************/
-
-	packer->SetBkgkndImage("gradient.png");
-
-	/****************************************************************************************************************************************************************
-	 * LIBRARY-SIDE
+	 * DA MAP
 	****************************************************************************************************************************************************************/
 
 	double	lb[4];
 	mDocument->GetBounds(lb);
-	mMapPane = new WED_MapPane(this, lb, inDocument,inDocument->GetArchive());
+	mMapPane = new WED_MapPane(this, this, this, lb, inDocument,inDocument->GetArchive());
 
 	// All this before the first panel: Qt makes them wider and narrower with the window
 	int xy[2];
@@ -174,21 +160,6 @@ WED_DocumentWindow::WED_DocumentWindow(
 	mHierarchy = new WED_HierarchyPanel(this, this, inDocument->GetArchive(), inDocument);
 
 	/****************************************************************************************************************************************************************
-	 * DA MAP
-	****************************************************************************************************************************************************************/
-
-	mMapPane->SetParent(packer);
-	mMapPane->Show();
-	mMapPane->SetSticky(1,1,1,1);
-
-	GUI_Pane * top_bar = mMapPane->GetTopBar();
-	top_bar->SetParent(packer);
-	top_bar->Show();
-	packer->PackPane(top_bar, gui_Pack_Top);
-	top_bar->SetSticky(1,0,1,1);
-	packer->PackPane(mMapPane, gui_Pack_Center);
-
-	/****************************************************************************************************************************************************************
 	 * MAP PREVIEW WINDOW
 	****************************************************************************************************************************************************************/
 
@@ -216,6 +187,7 @@ WED_DocumentWindow::WED_DocumentWindow(
 	Show();
 
 	mMapPane->FromPrefs(inDocument);
+	mMapPane->SyncOptions();
 	mMapPreviewWindow->FromPrefs(inDocument);
 	mMapPreviewPane->FromPrefs(inDocument);
 	mHierarchy->FromPrefs(inDocument);
@@ -249,6 +221,7 @@ WED_DocumentWindow::~WED_DocumentWindow()
 	delete mHierarchy;
 	delete mProperties;
 	delete mMapPreviewWindow;
+	delete mMapPane;							// after the library, which points to it, and before the pane of the map
 }
 
 // What to store for a splitter that only older versions have. They would show a pane of no size if it were beyond `end`: the next
@@ -262,11 +235,12 @@ void	WED_DocumentWindow::EndEdits(bool save)
 {
 	mHierarchy->EndEdit(save);
 	mProperties->EndEdit(save);
+	mMapPane->GetFrame()->EndEdit(true);			// no data of the document, so nothing to undo or redo
 }
 
 bool	WED_DocumentWindow::HasTyped(void) const
 {
-	return mHierarchy->HasTypedName() || mProperties->HasTypedValue();
+	return mHierarchy->HasTypedName() || mProperties->HasTypedValue() || mMapPane->GetFrame()->HasTypedValue();
 }
 
 void	WED_DocumentWindow::EndAllEdits(void)
@@ -274,7 +248,6 @@ void	WED_DocumentWindow::EndAllEdits(void)
 	const set<WED_DocumentWindow *> windows(sWindows);
 	for (WED_DocumentWindow * w : windows)
 		if (sWindows.count(w)) w->EndEdits(true);			// can ask something, and a window can be gone after that
-	GUI_TextTable::EndAllEdits();
 }
 
 int	WED_DocumentWindow::HandleKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
@@ -632,7 +605,9 @@ void	WED_DocumentWindow::ReceiveMessage(
 	else if(inMsg == msg_DocLoaded)
 	{
 		IDocPrefs * prefs = reinterpret_cast<IDocPrefs *>(inParam);
+		mMapPane->GetFrame()->EndEdit(true);
 		mMapPane->FromPrefs(prefs);
+		mMapPane->SyncOptions();
 		mMapPreviewWindow->FromPrefs(prefs);
 		mMapPreviewPane->FromPrefs(prefs);
 		mHierarchy->FromPrefs(prefs);

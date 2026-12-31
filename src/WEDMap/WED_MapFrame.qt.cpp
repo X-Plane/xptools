@@ -211,7 +211,12 @@ void	WED_MapFrame::Sync(void)
 {
 	if (!mWidgets->bar) return;
 	for (const Widgets::Option& o : vector<Widgets::Option>(mWidgets->options)) if (o.widget) o.widget->Sync();
-	mWidgets->rebuild->start(0);
+	SyncLater();
+}
+
+void	WED_MapFrame::SyncLater(void)
+{
+	if (mWidgets->bar) mWidgets->rebuild->start(0);
 }
 
 void	WED_MapFrame::EndEdit(bool save)
@@ -263,6 +268,7 @@ void	WED_MapFrame::Rebuild(void)
 			QAction * action = bar->insertWidget(at < options.size() ? options[at].action.data() : nullptr, option);
 			options.insert(options.begin() + at, Widgets::Option{ n, option, action });
 		}
+		else options[at].widget->Sync();
 		++at;
 	}
 	// Qt has put the new ones last for the Tab key. The control is the last one in an option's layout.

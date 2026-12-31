@@ -26,6 +26,7 @@ public:
 
 	void	ShowTool(int n);			// marks it and shows its options. Doesn't call on_tool. Ends an open edit with its value
 	void	Sync(void);					// something may have changed: values, lists, which options there are
+	void	SyncLater(void);			// the same from the event loop, once for many calls. For changes of the document, which can come in the middle of one
 	void	EndEdit(bool save);
 	bool	HasTypedValue(void) const;
 

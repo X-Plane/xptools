@@ -137,7 +137,7 @@ The first `PROP_Name` argument is looked up by string in several places:
   - The editable taxiway line markings therefore depend on three classes spelling "Line Attributes"
     identically. Taxiway → chain → node is a union of a union.
 - A WED name starting with `.` is hidden from the pane (`WED_PropertyNames`,
-  `WED_ToolInfoAdapter`). `GetNthPropertyInfo` overrides use `prop_name = "."` to hide a property
+  `WED_ToolOption`). `GetNthPropertyInfo` overrides use `prop_name = "."` to hide a property
   conditionally (`WED_TruckParkingLocation`, `WED_ObjPlacement`, `WED_TaxiRoute` for trucks). Call the base first, then set the name: `CopyFrom`
   takes hidden properties too if `can_edit` is set, and `PropertyInfo_t` starts with 0 there. `FindProperty` still finds a hidden property by
   its real name, so look at the name in the info. `hiddenPropertiesAreDuplicated` in `WEDQtTest`.

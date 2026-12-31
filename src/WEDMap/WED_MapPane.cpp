@@ -24,13 +24,14 @@
 #include "WED_MapPane.h"
 #include "WED_Archive.h"
 #include "WED_Menus.h"
-#include "GUI_ToolBar.h"
+#include "WED_Messages.h"
 #include "XESConstants.h"
 #include "IGIS.h"
 #include "ISelection.h"
 #include "WED_Thing.h"
 #include "WED_Map.h"
 #include "WED_MapBkgnd.h"
+#include "WED_MapFrame.h"
 #include "WED_ToolUtils.h"
 #include "WED_MarqueeTool.h"
 #include "WED_CreateBoxTool.h"
@@ -48,11 +49,8 @@
 #include "WED_DebugLayer.h"
 #include "WED_VertexTool.h"
 #include "GUI_Fonts.h"
-#include "GUI_Table.h"
-#include "GUI_TextTable.h"
 #include "WED_Colors.h"
 #include "GUI_Resources.h"
-#include "WED_ToolInfoAdapter.h"
 #include "WED_GroupCommands.h"
 #include "WED_LibraryMgr.h"
 #include "IDocPrefs.h"
@@ -136,11 +134,9 @@ static void GetExtentSel(Bbox2& box, IResolver * resolver)
 }
 
 
-WED_MapPane::WED_MapPane(GUI_Commander * cmdr, double map_bounds[4], IResolver * resolver, WED_Archive * archive)
-	: GUI_Commander(cmdr), mResolver(resolver), mTabFilterMode(tab_Selection)
+WED_MapPane::WED_MapPane(GUI_Commander * cmdr, XWin * window, GUI_Pane * root, double map_bounds[4], IResolver * resolver, WED_Archive * archive)
+	: mResolver(resolver), mTabFilterMode(tab_Selection)
 {
-	this->SetBkgkndImage("gradient.png");
-
 	mMap = new WED_Map(resolver, cmdr);
 
 	// Visualization layers
@@ -215,70 +211,13 @@ WED_MapPane::WED_MapPane(GUI_Commander * cmdr, double map_bounds[4], IResolver *
 
 	Assert(mTools.size() == 2 * TOOLICON_ROWS);
 
-	mInfoAdapter = new WED_ToolInfoAdapter(GUI_GetImageResourceHeight("property_bar.png") / 2);
-	mTextTable = new GUI_TextTable(cmdr,12,0);
-	mTable = new GUI_Table(1);
-
-	mTextTable->SetColors(
-				WED_Color_RGBA(wed_Table_Gridlines),
-				WED_Color_RGBA(wed_Table_Select),
-				WED_Color_RGBA(wed_Table_Text),
-				WED_Color_RGBA(wed_PropertyBar_Text),
-				WED_Color_RGBA(wed_Table_Drag_Insert),
-				WED_Color_RGBA(wed_Table_Drag_Into));
-	mTextTable->SetFont(font_UI_Small);
-
-
-	mTable->SetGeometry(mInfoAdapter);
-	mTable->SetContent(mTextTable);
-	mTextTable->SetProvider(mInfoAdapter);
-//	mTable->SetParent(this);
-//	mTable->Show();
-	mTable->SizeShowAll();
-	mTextTable->SetParentTable(mTable);
-//	mTable->SetSticky(1,0,1,1);
-//	this->PackPane(mTable, gui_Pack_Top);
-	mTextTable->AddListener(mTable);
-	mTextTable->SetImage("property_bar.png", 2);
-
-	mInfoAdapter->AddListener(mTable);
-
-	mToolbar = new GUI_ToolBar(2,TOOLICON_ROWS,"map_tools.png");
-	mToolbar->SizeToBitmap();
-	mToolbar->Show();
-	mToolbar->SetParent(this);
-	mToolbar->SetSticky(1,0,0,1);
-	this->PackPane(mToolbar,gui_Pack_Left);
-	mToolbar->SizeToBitmap();
-	mToolbar->AddListener(this);
-	vector<string>	tips;
-	for (int n = 0; n < mTools.size(); ++n)
-	{
-		string tip(mTools[n] ? mTools[n]->GetToolName() : string());
-		if (kToolKeys[n])
-		{
-			char buf[5] = { " [x]" };
-			buf[2] = toupper(kToolKeys[n]);
-			tip += buf;
-		}
-		tips.push_back(tip);
-
-		if(mTools[n] == NULL)
-			mToolbar->DisableTool(n);
-	}
-	mToolbar->SetToolTips(tips);
-	//	GUI_ScrollerPane * map_scroller = new GUI_ScrollerPane(1,1);    // both Scrollbars on
-	GUI_ScrollerPane * map_scroller = new GUI_ScrollerPane(1,0);        // no scroll bar will not work under any OS
-	map_scroller->SetParent(this);
-	map_scroller->Show();
-	map_scroller->SetSticky(1,1,1,1);
-
-	this->PackPane(map_scroller, gui_Pack_Center);
-
-	mMap->SetParent(map_scroller);
+	// It needs its size before the first zoom
+	int b[4];
+	root->GetBounds(b);
+	mMap->SetParent(root);
+	mMap->SetBounds(b);
+	mMap->SetSticky(1,1,1,1);
 	mMap->Show();
-	map_scroller->PositionInContentArea(mMap);
-	map_scroller->SetContent(mMap);
 
 	mMap->SetMapLogicalBounds(map_bounds[0], map_bounds[1], map_bounds[2], map_bounds[3]);
 
@@ -290,9 +229,13 @@ WED_MapPane::WED_MapPane(GUI_Commander * cmdr, double map_bounds[4], IResolver *
 	if(*t)
 		mMap->AddLayer(*t);
 
-	mMap->SetTool(mTools[0]);
-	mInfoAdapter->SetTool(mTools[0]);
-	mToolbar->SetValue(mTools.size()-2);
+	vector<WED_MapFrame::Tool>	tools;
+	for (int n = 0; n < mTools.size(); ++n)
+		tools.push_back({ mTools[n] ? mTools[n]->GetToolName() : "", kToolKeys[n], mTools[n] });
+	mFrame = new WED_MapFrame(window, cmdr, tools);
+	mFrame->on_tool = [this](int n) { SetCurrentTool(n); };
+	mFrame->on_tilt = [this](float x, float y) { mMap->SetTilt(x, y); };
+	SetCurrentTool(mTools.size()-2);
 
 	// This is a bit of a hack.  The archive provides whole-doc "changed" messages at the minimum global times:
 	// 1. On the commit of any operation.
@@ -301,39 +244,38 @@ WED_MapPane::WED_MapPane(GUI_Commander * cmdr, double map_bounds[4], IResolver *
 	// messages (secretly it's our document's GetArchive() member) and anyone who needs it (our map).
 
 	archive->AddListener(mMap);
+	archive->AddListener(this);
 
 	SetTabFilterMode(mTabFilterMode);			// the layers for ATC and boundaries are hidden in it. No other mode is stored.
 }
 
-GUI_Pane *	WED_MapPane::GetTopBar(void)
-{
-	return mTable;
-}
-
 WED_MapPane::~WED_MapPane()
 {
+	delete mFrame;				// first, as the options point to the tools
 	for(vector<WED_MapLayer *>::iterator l = mLayers.begin(); l != mLayers.end(); ++l)
 		delete *l;
 	for(vector<WED_MapToolNew *>::iterator t = mTools.begin(); t != mTools.end(); ++t)
 	if(*t)
 		delete *t;
-
-	delete mTextTable;
-	delete mInfoAdapter;
-
 }
 
 void WED_MapPane::SetResource(const string& r, int res_type)
 {
+	mFrame->EndEdit(true);				// else what is half typed in "Resource" comes after this one
+	auto pick = [&](auto * tool)
+	{
+		tool->SetResource(r);
+		SetCurrentTool(find(mTools.begin(),mTools.end(),tool) - mTools.begin());
+	};
 	switch(res_type) {
-	case res_Object:    mObjTool->SetResource(r);	mToolbar->SetValue(distance(mTools.begin(),find(mTools.begin(),mTools.end(),mObjTool)));	break;
-	case res_Facade:    mFacTool->SetResource(r);	mToolbar->SetValue(distance(mTools.begin(),find(mTools.begin(),mTools.end(),mFacTool)));	break;
-	case res_Forest:    mFstTool->SetResource(r);	mToolbar->SetValue(distance(mTools.begin(),find(mTools.begin(),mTools.end(),mFstTool)));	break;
-	case res_String:    mStrTool->SetResource(r);	mToolbar->SetValue(distance(mTools.begin(),find(mTools.begin(),mTools.end(),mStrTool)));	break;
-	case res_Line:      mLinTool->SetResource(r);	mToolbar->SetValue(distance(mTools.begin(),find(mTools.begin(),mTools.end(),mLinTool)));	break;
-	case res_Autogen:   mAgsTool->SetResource(r);	mToolbar->SetValue(distance(mTools.begin(),find(mTools.begin(),mTools.end(),mAgsTool)));	break;
-	case res_Polygon:   mPolTool->SetResource(r);	mToolbar->SetValue(distance(mTools.begin(),find(mTools.begin(),mTools.end(),mPolTool)));	break;
-	case res_Road:      mNetTool->SetResource(r);	mToolbar->SetValue(distance(mTools.begin(),find(mTools.begin(),mTools.end(),mNetTool)));	break;
+	case res_Object:    pick(mObjTool);	break;
+	case res_Facade:    pick(mFacTool);	break;
+	case res_Forest:    pick(mFstTool);	break;
+	case res_String:    pick(mStrTool);	break;
+	case res_Line:      pick(mLinTool);	break;
+	case res_Autogen:   pick(mAgsTool);	break;
+	case res_Polygon:   pick(mPolTool);	break;
+	case res_Road:      pick(mNetTool);	break;
 	}
 }
 
@@ -365,14 +307,17 @@ void WED_MapPane::ZoomShowSel(double scale)   // by default show just a bit more
 	mMap->Refresh();
 }
 
-int		WED_MapPane::GetCurrentTool(void) const
-{
-	return mToolbar->GetValue();
-}
-
 void	WED_MapPane::SetCurrentTool(int n)
 {
-	mToolbar->SetValue(n);
+	mCurrentTool = n;
+	mMap->SetTool(mTools[n]);
+	mFrame->ShowTool(n);
+	mMap->Refresh();
+}
+
+void	WED_MapPane::SyncOptions(void)
+{
+	mFrame->Sync();
 }
 
 void WED_MapPane::CenterOnPoint(const Point2& centerLL)
@@ -384,7 +329,7 @@ void WED_MapPane::CenterOnPoint(const Point2& centerLL)
 	mMap->ZoomShowArea(
 		centerLL.x() - lonExtent / 2, centerLL.y() - latExtent / 2,
 		centerLL.x() + lonExtent / 2, centerLL.y() + latExtent / 2);
-	Refresh();
+	mMap->Refresh();
 }
 
 int		WED_MapPane::Map_KeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
@@ -395,7 +340,7 @@ int		WED_MapPane::Map_KeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags)
 	if (kToolKeys[n])
 	if (kToolKeys[n]==inKey)
 	{
-		mToolbar->SetValue(n);
+		SetCurrentTool(n);
 		return 1;
 	}
 	return 0;
@@ -500,15 +445,7 @@ void	WED_MapPane::ReceiveMessage(
 							intptr_t				inMsg,
 							intptr_t				inParam)
 {
-	if(inSrc == mToolbar)
-	{
-		int i = mToolbar->GetValue();
-		WED_MapToolNew * t = NULL;
-		if (i >= 0 && i < mTools.size())
-			t = mTools[i];
-		mMap->SetTool(t);
-		mInfoAdapter->SetTool(t);
-	}
+	if (inMsg == msg_ArchiveChanged) mFrame->SyncLater();			// the runways of the airport, for example
 }
 
 // Lengths have their unit behind them, as another one can be chosen before they are read. Older versions read all numbers with atoi, so only up to the point.
