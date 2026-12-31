@@ -400,3 +400,5 @@
 2026-12-31 | update | `XQtStyle`: text fields have a frame that can be seen in dark mode, and combo boxes end a long text in an ellipsis → gui-framework.md
 2026-12-31 | fix | The widget beside the content keeps its width beside a wide panel (`AddContentTools`, horizontal policy `Fixed`) → gui-framework.md
 2026-12-31 | fix | A panel at the bottom keeps the side of its button in the next window; no OpenGL widget calls WED's drawing inside Qt's layout code any more (`XWinQtCanvas::resizeEvent`) → gui-framework.md, decision 345
+2026-12-31 | fix | The library's list has a current row when it gets the focus from the Tab key with nothing selected, as Qt does it → wed-ui-panes.md
+2026-12-31 | update | What a panel leaves goes to its neighbour, and heights after a drop are Qt's again; only properties beside another panel still get their width from the map → gui-framework.md, decisions 251 and 331
