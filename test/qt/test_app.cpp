@@ -258,7 +258,8 @@ private Q_SLOTS:
 		}
 
 		const QImage ours = w->grab().toImage();
-		if (field && (look == "dark" || look == "dark, disabled"))
+		const bool area = kind == "text area" || kind == "rich text";		// Fusion has no highlight for these
+		if (field && (look == "dark" || look == "dark, disabled" || (area && look == "dark with focus")))
 		{
 			// The best of the outermost pixels, as a spin box leaves a line free above and below. With a scale like 1.25 the frame can cover even that one only in
 			// part: 2.5 was the least seen. Fusion's frame has less than 1.1.
@@ -274,7 +275,7 @@ private Q_SLOTS:
 					for (int i = 0; i < deep; ++i)
 						contrast = qMax(contrast, Contrast(ours.pixelColor(side.from + i * side.step), pal.color(role)));
 					// Disabled is faint, but there
-					QVERIFY2(look == "dark" ? contrast >= least : contrast > 1.2 && contrast < 2,
+					QVERIFY2(look != "dark, disabled" ? contrast >= least : contrast > 1.2 && contrast < 2,
 						qPrintable(QString("%1 from %2, %3").arg(contrast).arg(side.from.x()).arg(side.from.y())));
 				}
 		}

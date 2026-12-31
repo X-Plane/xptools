@@ -99,9 +99,9 @@ public:
 		}
 		else if (element == PE_FrameLineEdit)
 		{
-			if (DrawFrame(option, painter, option->rect, 2)) return;
+			if (!(option->state & State_HasFocus) && DrawFrame(option, painter, option->rect, 2)) return;
 		}
-		// All frames come here, those of tables, lists and scroll areas too
+		// All frames come here, those of tables, lists and scroll areas too. Fusion has no highlight for the focus here, so a text area keeps ours.
 		else if (element == PE_Frame && (qobject_cast<const QPlainTextEdit *>(widget) || qobject_cast<const QTextEdit *>(widget)))
 		{
 			if (DrawFrame(option, painter, option->rect, 0)) return;
@@ -114,7 +114,7 @@ public:
 	{
 		QProxyStyle::drawComplexControl(control, option, painter, widget);
 		const QStyleOptionSpinBox * box = control == CC_SpinBox ? qstyleoption_cast<const QStyleOptionSpinBox *>(option) : nullptr;
-		if (box && box->frame)	DrawFrame(box, painter, box->rect.adjusted(0, 1, 0, -1), 2);
+		if (box && box->frame && !(box->state & State_HasFocus))	DrawFrame(box, painter, box->rect.adjusted(0, 1, 0, -1), 2);
 	}
 
 	// Fusion cuts a text off where the room ends. So give it one that fits.
@@ -147,11 +147,11 @@ private:
 		return QGuiApplication::styleHints()->accessibility()->contrastPreference() == Qt::ContrastPreference::HighContrast;
 	}
 
-	// The frame of a field on a dark base. False if Fusion's is to be seen: also with the focus, as it can have a second, softer line then.
+	// The frame of a field on a dark base. False if Fusion's is to be seen. So it is for fields and spin boxes with the focus: it has the highlight then.
 	static bool	DrawFrame(const QStyleOption * field, QPainter * painter, const QRect& frame, int radius)
 	{
 		const QColor base = field->palette.color(QPalette::Base), text = field->palette.color(QPalette::Text);
-		if ((field->state & State_HasFocus) || base.lightness() >= text.lightness() || HighContrast()) return false;
+		if (base.lightness() >= text.lightness() || HighContrast()) return false;
 		painter->save();
 		painter->setRenderHint(QPainter::Antialiasing);
 		painter->translate(0.5, 0.5);
