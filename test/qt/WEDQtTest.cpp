@@ -29772,6 +29772,7 @@ private Q_SLOTS:
 		gPackageMgr->Rescan(true);
 		QVERIFY(lib.packs->findText("AAA") >= 0);
 		QCOMPARE(lib.packs->currentText(), QString("TestLib"));
+		if (!APL)										// there the list is a menu, and has the font of menus whatever the box has
 		{
 			const QFont font = lib.packs->font();
 			const int width = lib.packs->view()->minimumWidth();
