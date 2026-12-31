@@ -216,6 +216,24 @@ struct Picture {
 	QColor at(int x, int y) const { const unsigned char * p = &rgba[(y * w + x) * 4]; return QColor(p[0], p[1], p[2]); }
 };
 
+// The OpenGL area, drawn now. What lies on it is in the picture too: for the map, the tilt buttons at its top right.
+static bool		InCorner(const Picture& p, int x, int y)		{ return x >= p.w - 120 && y >= p.h - 120; }
+static Picture	GrabContent(XWin * win)
+{
+	Picture all, p;
+	win->GrabWindow(all.w, all.h, all.rgba);
+	int b[4], w, h;
+	win->GetContentRect(b, w, h);
+	p.w = b[2] - b[0];
+	p.h = b[3] - b[1];
+	for (int y = all.h - b[3]; y < all.h - b[1]; ++y)
+	{
+		const auto row = all.rgba.begin() + (size_t(y) * all.w + b[0]) * 4;
+		p.rgba.insert(p.rgba.end(), row, row + size_t(p.w) * 4);
+	}
+	return p;
+}
+
 static const int kBounds[4] = { 50, 50, 450, 350 };
 
 class TestWindow : public GUI_Window {
@@ -227,17 +245,13 @@ public:
 
 	vector<vector<int> >	keys;
 
-	Picture		Capture(void)			// empty if nothing was drawn
+	Picture		Capture(void)			// empty if it never opens
 	{
-		Picture p;
-		bool done = false;
-		RequestCapture([&](int w, int h, const vector<unsigned char>& rgba) { p.w = w; p.h = h; p.rgba = rgba; done = true; });
-		if (!QTest::qWaitFor([&] { return done; })) RequestCapture(CaptureFunc());
-		return p;
+		return QTest::qWaitFor([&] { return mImpl->ready; }) ? GrabContent(this) : Picture();
 	}
 };
 
-enum { cmd_Sub = GUI_APP_MENUS, cmd_Children };
+enum { cmd_Sub = GUI_APP_MENUS };
 
 class TestApp : public GUI_Application {
 public:
@@ -627,30 +641,6 @@ private Q_SLOTS:
 			if (w.HasKnownPosition() || w.Stored() != "800x500 as stored") break;
 		}
 		QCOMPARE(w.Stored(), QString("850x520 new"));
-	}
-
-	void captureOfSmallerFramebuffer()		// Qt can round to one pixel less than GUI_ToDevice
-	{
-		const int bounds[4] = { 50, 50, 500, 400 };		// a Resize() could still be on its way when we capture
-		TestWindow w(bounds);
-		ColorPane pane(&w, 0, 0, 450, 350, 255, 0, 0);
-		w.SetPixelScaleForTest(1.13f);
-		int fb[2] = { 0, 0 };
-		pane.on_draw = [&](GUI_GraphState * g)
-		{
-			QSize z = w.mImpl->content->size() * (double) w.GetPixelScale();
-			fb[0] = z.width();
-			fb[1] = z.height();
-			g->SetState(false, 0, false, false, false, false, false);
-			glColor3ub(255, 0, 0);
-			ColorPane::Quad(-10, -10, 2000, 2000);
-		};
-		Picture p = w.Capture();
-		QCOMPARE(QSize(p.w, p.h), QSize(450, 350));
-		QCOMPARE(QSize(fb[0] + 1, fb[1] + 1), QSize(GUI_ToDevice(450), GUI_ToDevice(350)));
-		QCOMPARE(p.at(449, 100), QColor(255, 0, 0));
-		QCOMPARE(p.at(100, 349), QColor(255, 0, 0));
-		QCOMPARE(p.at(449, 349), QColor(255, 0, 0));
 	}
 
 	void fontMetricsUnchanged()
@@ -25538,13 +25528,12 @@ private Q_SLOTS:
 		CloseAll();
 		SetPrefs(file, { { "map/world_map_vis", "1" } });
 		if (least) SetPrefs(file, { { "window/width", "100" }, { "window/height", "100" } });
-		const auto colors = [](const Picture& p) { set<QRgb> all; for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; ++x) all.insert(p.at(x, y).rgb()); return int(all.size()); };
+		const auto colors = [](const Picture& p) { set<QRgb> all; for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; ++x) if (!InCorner(p, x, y)) all.insert(p.at(x, y).rgb()); return int(all.size()); };
 
 		mStart->OpenPackage(doc.name);
 		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, doc.name);
-		Picture first;
-		doc.w->RequestCapture([&](int w, int h, const vector<unsigned char>& rgba) { first.w = w; first.h = h; first.rgba = rgba; });
-		QTRY_VERIFY(first.w);
+		QTRY_VERIFY(ImplOf(doc.w)->ready);
+		const Picture first = GrabContent(doc.w);
 		QVERIFY2(colors(first) > 10, QByteArray::number(colors(first)));
 		Front(doc);
 
@@ -25574,10 +25563,7 @@ private Q_SLOTS:
 		map->SetBounds(b);
 		doc.w->GetMapPane()->ZoomShowAll();
 		QVERIFY(see());
-		Picture again;
-		doc.w->RequestCapture([&](int w, int h, const vector<unsigned char>& rgba) { again.w = w; again.h = h; again.rgba = rgba; });
-		map->Refresh();
-		QTRY_VERIFY(again.w);
+		const Picture again = GrabContent(doc.w);
 		QVERIFY2(colors(again) > 10, QByteArray::number(colors(again)));
 		if (!least)
 		{
@@ -25600,17 +25586,13 @@ private Q_SLOTS:
 		doc.w->GetMapPane()->ZoomShowSel(1.5);
 		doc.w->HandleCommand(gui_SelectNone);
 		doc.w->HandleCommand(wed_Map3D);
-		const auto look = [&]
+		const auto look = [&] { return GrabContent(doc.w); };
+		const auto same = [](const Picture& a, const Picture& b)		// but for rounding: at a scale of 1.5 one pixel differed by 1. And without the buttons, as one is pressed
 		{
-			Picture p;
-			doc.w->RequestCapture([&](int w, int h, const vector<unsigned char>& rgba) { p.w = w; p.h = h; p.rgba = rgba; });
-			doc.w->Refresh();
-			(void) QTest::qWaitFor([&] { return p.w; });
-			return p;
-		};
-		const auto same = [](const Picture& a, const Picture& b)		// but for rounding: at a scale of 1.5 one pixel differed by 1
-		{
-			return a.w == b.w && a.h == b.h && equal(a.rgba.begin(), a.rgba.end(), b.rgba.begin(), [](int p, int q) { return abs(p - q) <= 2; });
+			if (a.w != b.w || a.h != b.h) return false;
+			for (size_t n = 0; n < a.rgba.size(); ++n)
+				if (abs(a.rgba[n] - b.rgba[n]) > 2 && !InCorner(a, int(n / 4) % a.w, int(n / 4) / a.w)) return false;
+			return true;
 		};
 		vector<Picture> all({ look() });
 		QVERIFY(all[0].w);

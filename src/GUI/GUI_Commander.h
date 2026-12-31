@@ -92,7 +92,7 @@ public:
 
 	// Handler Dispatchers - external code can call DispatchHandleCommand to "run" a command.
 	// The commands are sent to the focused commander in the CHAIN that we participate in. 
-	// In other words, if we DispatchHandleCommand to a window, the text field in the window gets
+	// In other words, if we DispatchHandleCommand to a window, the focused commander in the window gets
 	// first crack, the window goes second, and the app goes third.
 			int				DispatchKeyPress(uint32_t inKey, int inVK, GUI_KeyFlags inFlags);
 			int				DispatchHandleCommand(int command);

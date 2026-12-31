@@ -150,7 +150,6 @@ compiled into every build, Release included.
   - Convert with `img_y = win_h - gl_y`, where the window size comes from its *pane* bounds.
   - `GUI_Window` inherits `GetBounds` from both `XWin` and `GUI_Pane`, so cast to `GUI_Pane*`.
 - **Each screenshot is made by `XWin::GrabWindow`.** `region: "window"` (or `"map"`, the same area) is cut out of it: the map with the buttons on it. The tools and their options are only in `"full"`.
-  `GUI_Window::RequestCapture`, which reads the back buffer at the end of `GLDraw` and knows no widgets, is for tests only.
   - Not for the start window, which has no OpenGL: `window: "start"` is always the whole window from `GrabWindow` (see `full`), and `region` other than `map` changes nothing.
     `mouse` and `key` can't reach it; use `open_package`, `new_package` and `execute_command`.
   - The answer is there at once, also for a minimized window, and shows the document as it is now (test: `agentSeesMinimizedWindow`; not tried on Windows and the Mac). A hidden window gets the error `window_hidden`.
