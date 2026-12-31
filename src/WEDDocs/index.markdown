@@ -168,6 +168,8 @@ All panes are user adjustable in size by dragging the dividers in between them. 
 
 To get more room for the map, hide a panel with the button in its title or with its button in the strip at the edge of the window. The button in the strip shows it again. "Restore Frames" in the View menu shows all panels again, at the place where they were at first and with sizes for the window as it is now.
 
+Press Escape in a panel to go back to the map, so that the keys of its tools work again. If you are editing a value or a name, or a list is open, the first Escape only drops that change or closes the list. In a "Search" field with text the first one clears the text.
+
 ### The Map Pane ###
 
 The map pane, numbered 5 in [Figure 3](#wedwindow) above, takes up the largest portion of the window by default. This is the pane that gives a top-down view of the scenery package as it stands. By mousing over the map pane and scrolling with your mouse, you can zoom in or out (note that the zoom will center around wherever your mouse is located---if you place it in the bottom right and scroll up, you will zoom in _toward_ the bottom right of the window).

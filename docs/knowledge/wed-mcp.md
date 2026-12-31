@@ -222,7 +222,7 @@ compiled into every build, Release included.
   no platform passes a key-up to `KeyPressed`.
 - **Create tools commit only on emit.** Points clicked with a create tool are tool state, not document state: no
   undo step appears until Return (or a double-click) emits the object. Leftover points from an earlier gesture carry
-  over into the next one, so press Escape first to be safe.
+  over into the next one, so press Escape first to be safe. If a panel has the focus, the first one only leads to the map (or closes an editor there), so click on the map before.
 - **`GUI_Window::SynthMouse` detects double-clicks itself**, as Qt doesn't see these clicks. Two of them within 3 pixels
   and the system's double-click time (usually 0.4 to 0.5 s) count as a double-click in a create
   tool, and that emits the shape. Wait between clicks that must not. A third quick click isn't a

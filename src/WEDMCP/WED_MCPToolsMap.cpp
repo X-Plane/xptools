@@ -834,7 +834,7 @@ void	WED_MCP_RegisterMapTools(vector<WED_MCPTool>& tools)
 
 	tools.push_back({ "key",
 		"Synthetic key press in a document window, as if typed with that window in front: goes to the focused field or panel, else to the "
-		"map (tool shortcuts, Return to finish a shape, Escape, Delete...). A panel has the focus after a click in it, until one on the canvas. "
+		"map (tool shortcuts, Return to finish a shape, Escape, Delete...). A panel has the focus after a click in it, until one on the canvas or escape with nothing open or typed in the panel. "
 		"In the hierarchy, f2 (return on the Mac) renames, but not a taxi sign, and delete deletes. In the table of properties f2 (return on the Mac) or typing opens the field of a text or number, but nothing that has a list, a sign or a file. In a panel, menu shortcuts work too if the document is the active window; "
 		"one can close the document. alt and a letter is refused there. 'handled' is false for return in a text field, although that saves the text. Key: a letter or digit, or a name (return, escape, "
 		"tab, backspace, delete, arrows, space, home, end, pageup, pagedown, f2).",
