@@ -7002,13 +7002,25 @@ private Q_SLOTS:
 		Doc doc;
 		SAVE_TWICE(doc);
 	#if LIN
+		// The folder gives new files a list: this user, rwx. The file has none, and gets none.
+		const uint32_t nobody = 0xFFFFFFFF, folder_list[] = { 2, 1 | 7 << 16, nobody, 2 | 7 << 16, getuid(), 4 | 5 << 16, nobody, 0x10 | 7 << 16, nobody, 0x20, nobody };
+		const string folder = QFileInfo(QString::fromStdString(doc.File())).path().toStdString();
+		if (setxattr(folder.c_str(), "system.posix_acl_default", folder_list, sizeof(folder_list), 0) != 0) QSKIP("no access lists on this disk");
+		QCOMPARE(chmod(doc.File().c_str(), 0640), 0);
+		Change(doc);
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+		QVERIFY(getxattr(doc.File().c_str(), "system.posix_acl_access", nullptr, 0) <= 0);
+		struct stat s;
+		QCOMPARE(stat(doc.File().c_str(), &s), 0);
+		QCOMPARE(int(s.st_mode & 0777), 0640);
+		QCOMPARE(removexattr(folder.c_str(), "system.posix_acl_default"), 0);
+
 		// Version 2, then kind, rights and number of each: owner rw, this user once more rw, group r, at most rw, all others none.
 		// Another user's number isn't known inside bwrap (SOFTWARE of headless.sh), and is refused there.
 		const uint32_t none = 0xFFFFFFFF, list[] = { 2, 1 | 6 << 16, none, 2 | 6 << 16, getuid(), 4 | 4 << 16, none, 0x10 | 6 << 16, none, 0x20, none };
 		if (setxattr(doc.File().c_str(), "system.posix_acl_access", list, sizeof(list), 0) != 0) QSKIP("no access lists on this disk");
 		Change(doc);
 		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
-		struct stat s;
 		QCOMPARE(stat(doc.File().c_str(), &s), 0);
 		QCOMPARE(int(s.st_mode & 0777), 0600);					// the list is gone. In the mode it had, the group could write.
 	#else
@@ -12507,6 +12519,24 @@ private Q_SLOTS:
 		QCOMPARE(left_out.Text(), told.isEmpty() ? string() : "Some items could not be imported: " + told.toStdString() + ".\nWED_Log.txt has the details.");
 	}
 
+	void dsfUnreadPolygonIsLoggedOnce()									// it has no type that could be undefined
+	{
+		Doc doc = NewDoc();
+		FILE * log = tmpfile();
+		QVERIFY(log);
+		{
+			auto back = qScopeGuard([before = std::exchange(gLogFile, log)] { gLogFile = before; });
+			QVERIFY(ImportLines(doc, "BEGIN_POLYGON 0 x 2\nBEGIN_WINDING\nPOLYGON_POINT -70.99 41.1\nEND_WINDING\nEND_POLYGON\nBEGIN_POLYGON 999 0 2\nEND_POLYGON"));
+		}
+		rewind(log);
+		QByteArray text(1 << 16, 0);
+		text.truncate(fread(text.data(), 1, text.size(), log));
+		fclose(log);
+		QVERIFY2(text.contains("This line can't be read: BEGIN_POLYGON 0 x 2"), text);
+		QCOMPARE(text.count("Polygon of undefined type"), 1);
+		QVERIFY2(text.contains("Polygon of undefined type 999 skipped"), text);
+	}
+
 	void dsfHeadings_data()
 	{
 		QTest::addColumn<QString>("in");
@@ -13266,6 +13296,25 @@ private Q_SLOTS:
 		return QByteArray("\xFF\xD8") + part(0xDB, QByteArray(1, 0) + QByteArray(64, 1)) + part(0xC0, frame) + part(0xC4, QByteArray(1, 0) + one_code) +
 			part(0xC4, QByteArray(1, 0x10) + one_code) + part(0xDA, scan + Packed(u8(0), u8(63), u8(0))) + QByteArray((width / 8 * parts * 2 + 7) / 8, 0) + "\xFF\xD9";
 	}
+	void unusableOrthophoto()										// the others are added, and the user hears about this one
+	{
+		Doc doc = NewDoc();
+		string package;
+		doc.d->LookupPath(package);
+		const QDir dir(QString::fromStdString(package));
+		auto files = qScopeGuard([] { sFilesAnswer.clear(); });
+		for (auto [name, parts] : { std::pair("cmyk.jpg", 4), { "good.jpg", 3 } })
+		{
+			QFile file(dir.filePath(name));
+			QVERIFY(file.open(QIODevice::WriteOnly) && file.write(Jpeg(parts, 64)) > 0);
+			sFilesAnswer << file.fileName();
+		}
+		doc.w->GetMapPane()->Map_HandleCommand(wed_ImportOrtho);
+		QVERIFY2(sAlerts.size() == 1 && sAlerts[0].contains("can't use the image 'cmyk.jpg'"), qPrintable(sAlerts.join('|')));
+		sAlerts.clear();
+		QVERIFY(doc.Find("good.jpg") && !doc.Find("cmyk.jpg"));
+	}
+
 	void damagedPictures_data()
 	{
 		QTest::addColumn<QByteArray>("content");

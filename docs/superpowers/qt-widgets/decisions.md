@@ -1820,7 +1820,7 @@ Decision 210 adds the file that WED may not replace.
 - **Read-only:** WED has always saved over such a file, as only the folder's permissions count for that. Now the file stays read-only. The backup isn't, on Windows, or an older WED couldn't replace it.
 - **Access lists** (added for the Linux session's review): copied on the Mac too, with the extended attributes. If the group can't be kept, it gets no more than everybody.
   Not on Linux (changed 2026-12-31, as hardly anybody has them and it took 30 lines): there the group gets no more than everybody if the old file has a list, or a named user's rights would go to the whole group.
-  If the folder has a list for new files, that one counts.
+  If the folder has a list for new files, that one only counts if the old file has a list too. Else it's taken away, or more people could read the file than before.
 - **Not after "Open backup":** the damaged file can be one without permission to read.
 - **Reverse:** `FILE_copy_permissions` and `FILE_set_read_only` in `WED_Document.cpp`.
 
@@ -2304,5 +2304,5 @@ Decision 210 adds the file that WED may not replace.
 ## 356. A CMYK JPEG isn't loaded (2026-12-31, part 9)
 
 - **Question:** JPEGs with four colours wrote past a buffer. Refuse or convert them?
-- **Choice:** refuse, as any other picture that WED can't read. libjpeg doesn't convert them to RGB, and programs disagree whether the values are inverted.
+- **Choice:** refuse, as any other picture that WED can't read. Adding one as an orthophoto says so. libjpeg doesn't convert them to RGB, and programs disagree whether the values are inverted.
 - **Reverse:** `read_jpeg` in `BitmapUtils.cpp`.

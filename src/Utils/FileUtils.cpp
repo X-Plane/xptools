@@ -699,9 +699,11 @@ void FILE_copy_permissions(const char * from, const char * to)
 	const bool other_group = chown(to, s.st_uid, s.st_gid) != 0 && chown(to, (uid_t) -1, s.st_gid) != 0;
 	if (other_group) mode = less;
 	#if LIN
-	// An access list isn't copied. With one, the group's bits are the most that anybody named in it can have, not what the group has. The new file can have a list from its folder.
+	// An access list isn't copied. With one, the group's bits are the most that anybody named in it can have, not what the group has.
+	// The new file can have a list from its folder. It goes if the old file had none, or more people could read the file than before.
 	auto has_list = [](const char * path) { return getxattr(path, "system.posix_acl_access", NULL, 0) > 0; };
-	if (has_list(from) && !has_list(to)) mode = less;
+	if (!has_list(from)) removexattr(to, "system.posix_acl_access");
+	else if (!has_list(to)) mode = less;
 	#elif APL
 	copyfile(from, to, NULL, COPYFILE_ACL | COPYFILE_XATTR);	// before chmod, as it has to open the file for writing
 	#endif

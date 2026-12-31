@@ -123,7 +123,7 @@ other people's packages. Tests: `damagedPictures`, `damagedTextures`.
   `LoadTextureFromImage`, which uploads it as `GL_BGR`. The loader keeps its read cursor in
   file-scope globals (`png_current_pos` and friends), so it **isn't reentrant**. Today every
   decode runs on the main thread.
-- **JPEG**: always 3 channels, with gray expanded. CMYK and other 4-component files are refused (decision 356);
+- **JPEG**: always 3 channels, with gray expanded. CMYK and other 4-component files are refused (decision 356; `WED_MakeOrthos` tells the user of any picture it can't use);
   until 2026-12-31 they overflowed the row buffer. When the setjmp error path fires after the
   `malloc`, it leaks `data`.
 - **BMP** (`CreateBitmapFromFile`): only uncompressed 24-bit files with positive height. It

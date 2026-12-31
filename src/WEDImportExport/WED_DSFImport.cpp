@@ -804,7 +804,8 @@ public:
 
 		if(inPolygonType >= me->pol_table.size())				// without ring and poly its points are skipped
 		{
-			LOG_MSG("E/DSFi Polygon of undefined type %u skipped\n", inPolygonType);
+			if(inPolygonType != UINT_MAX)		// that is from UnusedLine, which has logged it
+				{ LOG_MSG("E/DSFi Polygon of undefined type %u skipped\n", inPolygonType); }
 			if(me->cull_bounds.empty())			// else it is unknown if it was wanted
 				me->CountLeftOut(me->left_out.polygons);
 			return;
