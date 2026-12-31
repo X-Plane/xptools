@@ -2621,3 +2621,13 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Question:** `AcceptLoseFocus` and `AcceptFocusChain` go, as nothing overrides them. `LoseFocus` and `FocusChain` had a parameter only to pass them by. Keep it?
 - **Choice:** it goes too, or it would look as if it did something. A branch that still calls `FocusChain(1)` doesn't compile after a merge: write `FocusChain()`.
 - **Reverse:** `GUI_Commander.h` and its callers.
+
+## 460. WEDQtTest.cpp is split by area, its two classes stay whole (2026-12-31, part 11, task 6, step 1)
+
+- **Question:** a class of tests for each file, or the two classes that there are, with the code of their tests in several files?
+- **Choice:** the two classes. Tests of one area are not together in the order of a run, and that order matters (`test-costs.md`, part A). `WEDQtTest.h` declares all tests in that order, and `WEDQtTest_*.cpp` have their code. So the
+  names, the order, the parts of `TakePart` and the runners stay as they were, and `init` and `cleanup` are there once.
+- **The price:** a new test needs a line in `WEDQtTest.h`, and a change there builds all files with tests anew. A change in a test builds only its own file.
+- The code in the new files is indented by one tab, as it was in the class: the lines are the same, so `git diff --color-moved` shows what has moved, and `git blame --minimal -C -C` finds who wrote them. Without `--minimal` git gives up, as the old file is too long.
+- Helpers of one area are in its file, all others in `WEDQtTest.h`. What was `static` is `inline` there, so that all files share one `sAlerts`.
+- **Reverse:** the commit.

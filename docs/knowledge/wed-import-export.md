@@ -115,7 +115,7 @@ Lat/lon is `% 012.8lf`. In `GATEWAY_IMPORT_MODE` builds only, it is `%.7lf` (`LL
 - **A point is clamped whenever it falls outside `safe_bounds`** (`gentle_crop` sets
   `g_dropped_pts`), so the shape is wrong, and the export [gives up](#an-export-that-gives-up) after the last tile. On 10.21+ that takes
   a facade with a node or a curve handle more than 0.25° outside its tile; the validation doesn't look at handles, so even an airport that the Gateway accepts can have
-  one (`kFacadeOutOfTile` in `WEDQtTest.cpp`). Below 1021 each curve that crosses the edge of a tile can do it.
+  one (`kFacadeOutOfTile` in `WEDQtTest.h`). Below 1021 each curve that crosses the edge of a tile can do it.
 - **Non-object/facade primitives are emitted only in the `show_level == 6` pass.**
   `DSF_ExportTile` walks the tree six times (show levels 6 down to 1). Objects and facades match
   on their own show level. Everything else sits inside `if(show_level == 6)`. A new primitive type
@@ -322,7 +322,7 @@ Other JSON fields: `additionalMetadata`, `aptName`, `artistComments`, `clientVer
 - **One press of "Upload" sends at most once.** `mBusy` is set from the press until the result is known: all buttons are disabled then, and `reject` does nothing, so Esc and the close box don't
   either. The command for a second document only raises the dialog. What still ends an upload is the end of its document.
 - The user name, the password and the comment live in statics until WED ends. They are never saved or logged.
-- To test it: an airport without errors for the Gateway needs a boundary, a country with its iso3166 code and objects from X-Plane's own library (`GatewayReady` in `WEDQtTest.cpp`).
+- To test it: an airport without errors for the Gateway needs a boundary, a country with its iso3166 code and objects from X-Plane's own library (`GatewayReady` in `WEDQtTest.h`).
 
 **Gateway import** (`WED_GatewayImportDialog.qt.cpp`): metadata CSV → `<api>/airports` → one airport: `<api>/airport/<ID>`, the versions, several: straight on → `<api>/scenery/<id>` for each →
 import. A `QStackedWidget` with three pages: a `WED_Download`, the airports and the versions. There is no phase number: each step ends by starting the next download or shows a page.
@@ -358,7 +358,7 @@ The import knows no panes: it gives back the IDs of the groups it has made, and 
 - **A number that `ENUM_Import` doesn't know must not get into an entity.** It becomes -1, which `Save` leaves out of `earth.wed.xml` and tells the user (decision 203), so the value is lost. Until 2026-12-28 `Save` crashed on it. A forest with an unknown fill
   mode becomes an area, and a facade's node with a wall of 40 or more gets the first wall (decision 201).
 - **Levels, node IDs and walls are rounded, never cut off** (decision 231): on Apple silicon a level of 1 comes out of a binary DSF as 0.99999999999999822. Cut off, bridges were one level too low, and curves
-  became corners, as their control points are known by level 1. `dsfFusedNumbers` in `WEDQtTest.cpp` calculates such values on every system.
+  became corners, as their control points are known by level 1. `dsfFusedNumbers` in `WEDQtTest_dsf.cpp` calculates such values on every system.
 - **An item with a number that can't be right is left out whole** (decision 205): objects, roads, polygons and exclusion zones. That is NaN, a place that isn't on the earth, a heading beyond a million degrees (others are reduced to 0 to 360), a height beyond 100 km,
   a texture coordinate beyond 65535, a level or node that a DSF can't hold, a road's subtype beyond 255: `dsf_Cmd_SetRoadSubtype8` is the only command for it, and DSFLib's writer asserts above that. The checks are written so that NaN fails them (`InRange`). A wall is the exception, see above.
 - **A line of the text with a known command, but missing or bad numbers,** comes to `DSF_Importer::UnusedLine`, which logs it. The log has no line numbers or places of what is left out. It counts an object directly. For roads and polygons it calls the function for that command with NaN, so the whole item is left out and counted like any other.
