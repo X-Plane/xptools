@@ -394,3 +394,4 @@
 2026-12-31 | update | `SOFTWARE=1` of `headless.sh` needs `/dev/udmabuf`, which only the active session of the seat or the group `kvm` can open → gui-framework.md
 2026-12-31 | update | Tests: wait first for what blocks the main thread, then for the focus; `gatewayImportModeratorSkips` does so too now → gui-framework.md
 2026-12-31 | update | `XQtStyle`: text fields have a frame that can be seen in dark mode, and combo boxes end a long text in an ellipsis → gui-framework.md
+2026-12-31 | update | `WED_ToolOption`: one property of a tool as a check box, list or field, first used by the texture editor → wed-map-and-tce.md, wed-ui-panes.md, index.md, decisions 370 and 371

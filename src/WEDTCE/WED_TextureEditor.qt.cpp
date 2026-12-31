@@ -1,20 +1,18 @@
 #include "WED_TextureEditor.qt.h"
 #include "GUI_DrawUtils.h"
 #include "GUI_GraphState.h"
-#include "IPropertyObject.h"
 #include "WED_Archive.h"
 #include "WED_TCE.h"
 #include "WED_TCEDebugLayer.h"
 #include "WED_TCEMarqueeTool.h"
 #include "WED_TCEToolAdapter.h"
 #include "WED_TCEVertexTool.h"
+#include "WED_ToolOption.qt.h"
 #include "XWin.qt.h"
 #include "XWinQtCanvas.qt.h"
 
 #include <QApplication>
 #include <QButtonGroup>
-#include <QCheckBox>
-#include <QComboBox>
 #include <QGridLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -226,8 +224,14 @@ WED_TextureEditor::WED_TextureEditor(WED_Archive * archive, IResolver * resolver
 		b->setAutoRaise(true);								// then only the active one has a frame. In dark mode its colour alone hardly shows
 		mButtons->addButton(b, int(n));
 		tools->addWidget(b);
-		mOptions.push_back(MakeOption(mTools[n].get()));
-		mBar->addWidget(mOptions.back(), 1);
+		WED_ToolOption * option = new WED_ToolOption(this, mTools[n].get(), 0);		// a tool has one property
+		option->on_change = [this]
+		{
+			EndDrag();
+			mCanvas->update();
+		};
+		mOptions.push_back(option);
+		mBar->addWidget(option, 1, Qt::AlignLeft);
 	}
 	tools->addStretch(1);
 
@@ -273,6 +277,7 @@ void	WED_TextureEditor::Detach(void)
 	EndDrag();
 	mTCE.reset();											// it is the listener
 	mTool = nullptr;
+	for (QWidget * option : mOptions) option->setEnabled(false);		// before its tool goes
 	mTools.clear();
 	mLayers.clear();
 	mCanvas->update();
@@ -287,50 +292,6 @@ void	WED_TextureEditor::SetTool(int n)
 	for (size_t o = 0; o < mOptions.size(); ++o) mOptions[o]->setVisible(int(o) == n);
 	ArrangeBar();
 	mCanvas->update();
-}
-
-// A tool has one property. Its value lives in the tool.
-QWidget *	WED_TextureEditor::MakeOption(WED_TCEToolNew * tool)
-{
-	const int prop = 0;
-	PropertyInfo_t info;
-	PropertyVal_t val;
-	tool->GetNthPropertyInfo(prop, info);
-	tool->GetNthProperty(prop, val);
-	const QString name = QString::fromStdString(info.prop_name);
-	auto set = [this, tool](PropertyVal_t v, int to)
-	{
-		EndDrag();
-		if (!mTCE) return;
-		v.int_val = to;
-		tool->SetNthProperty(prop, v);
-		mCanvas->update();
-	};
-	if (info.prop_kind == prop_Bool)
-	{
-		QCheckBox * box = new QCheckBox(name);
-		box->setChecked(val.int_val);
-		box->setAttribute(Qt::WA_LayoutUsesWidgetRect);		// else the Mac's style lets it stick out of the bar, and the layout takes that room from the tools
-		connect(box, &QCheckBox::toggled, this, [set, val](bool on) { set(val, on); });
-		return box;
-	}
-
-	DebugAssert(info.prop_kind == prop_Enum);
-	QWidget * both = new QWidget;
-	QHBoxLayout * row = new QHBoxLayout(both);
-	QComboBox * box = new QComboBox;
-	QLabel * label = new QLabel(name);
-	label->setBuddy(box);
-	row->setContentsMargins(0, 0, 0, 0);
-	row->addWidget(label);
-	row->addWidget(box);
-	row->addStretch(1);
-	PropertyDict_t dict;
-	tool->GetNthPropertyDict(prop, dict);
-	for (auto& choice : dict) box->addItem(QString::fromStdString(choice.second.first), choice.first);
-	box->setCurrentIndex(box->findData(val.int_val));
-	connect(box, &QComboBox::currentIndexChanged, this, [set, val, box](int n) { set(val, box->itemData(n).toInt()); });
-	return both;
 }
 
 void	WED_TextureEditor::ArrangeBar(void)					// the option goes below the tools if there is no room beside them

@@ -109,6 +109,7 @@
 #include "WED_Sign_Editor.h"
 #include "WED_SignWidget.qt.h"
 #include "WED_ToolInfoAdapter.h"
+#include "WED_ToolOption.qt.h"
 #include "WED_Map.h"
 #include "WED_MapPreviewPane.h"
 #include "WED_MapPreviewWindow.h"
@@ -2779,6 +2780,114 @@ struct TextureWindow {
 	{
 		QLabel * hint = editor->findChild<QLabel *>("hint");
 		return hint->isVisible() ? hint->text() : QString();
+	}
+};
+
+// The options of a tool: one property of each kind that a WED_ToolOption can edit, a set of several, and a list that can grow
+struct StOptions : public IPropertyObject {
+	struct Option {
+		PropertyInfo_t		info;
+		PropertyVal_t		val;
+		PropertyDict_t		choices;
+	};
+	vector<Option>			all;
+	int						writes = 0;
+	std::function<void(int n)>	on_write;
+
+	int		Add(int kind, const char * name)
+	{
+		Option o;
+		o.info.prop_kind = o.val.prop_kind = kind;
+		o.info.prop_name = name;
+		o.info.can_edit = 1;
+		if (kind == prop_Double) o.info.decimals = 2;
+		if (kind == prop_Enum || kind == prop_EnumSet)
+		{
+			o.choices = { { 10, { "Asphalt", true } }, { 11, { "Concrete", true } }, { 12, { "Transparent, with a long name", true } } };
+			o.info.domain = 1;
+		}
+		all.push_back(o);
+		return int(all.size()) - 1;
+	}
+	StOptions()				// in the order of the names in kOptions
+	{
+		all[Add(prop_Bool, "Center")].val.int_val = 1;
+		all[Add(prop_Enum, "Surface")].val.int_val = 10;
+		all[Add(prop_EnumSet, "Markings")].info.exclusive = 1;
+		all[Add(prop_Int, "Slop")].val.int_val = 7;
+		Option& height = all[Add(prop_Double, "Height")];
+		height.val.double_val = 10.123;
+		height.info.units = "m";
+		all[Add(prop_String, "Resource")].val.string_val = "lib/one.pol";
+		all[Add(prop_EnumSet, "Departure")].val.set_val = { 10, 12 };
+	}
+	int		FindProperty(const char * name) const override
+	{
+		for (size_t n = 0; n < all.size(); ++n) if (all[n].info.prop_name == name) return int(n);
+		return -1;
+	}
+	int		CountProperties(void) const override								{ return int(all.size()); }
+	void	GetNthPropertyInfo(int n, PropertyInfo_t& info) const override		{ info = all.at(n).info; }
+	void	GetNthPropertyDict(int n, PropertyDict_t& dict) const override		{ dict = all.at(n).choices; }
+	void	GetNthPropertyDictItem(int n, int e, string& item) const override	{ if (all.at(n).choices.count(e)) item = all.at(n).choices.at(e).first; }
+	void	GetNthProperty(int n, PropertyVal_t& val) const override			{ val = all.at(n).val; }
+	void	SetNthProperty(int n, const PropertyVal_t& val) override
+	{
+		all.at(n).val = val;
+		++writes;
+		if (on_write) on_write(n);
+	}
+	void	DeleteNthProperty(int) override										{ }
+};
+
+// One of them in a window of its own, with a field for the focus. The keyboard stays where it is at on_leave.
+struct OptionWindow {
+	StOptions				tool;
+	QWidget					window;
+	QLineEdit *				away;
+	QPointer<WED_ToolOption>	option;
+	int						n, changes = 0, leaves = 0;
+
+	explicit OptionWindow(const char * name) : away(new QLineEdit), n(tool.FindProperty(name))
+	{
+		option = new WED_ToolOption(&window, &tool, n);
+		option->on_change = [this] { ++changes; };
+		option->on_leave = [this] { ++leaves; };
+		QVBoxLayout * column = new QVBoxLayout(&window);
+		column->addWidget(away);
+		column->addWidget(option);
+		window.resize(400, 200);
+	}
+	QLineEdit *		Field(void) const		{ return option->findChild<QLineEdit *>(); }
+	QComboBox *		Box(void) const			{ return option->findChild<QComboBox *>(); }
+	QCheckBox *		Check(void) const		{ return option->findChild<QCheckBox *>(); }
+	PropertyVal_t&	Value(void)				{ return tool.all[n].val; }
+	void		Click(QWidget * w) const	{ QTest::mouseClick(window.windowHandle(), Qt::LeftButton, Qt::NoModifier, w->mapTo(&window, QPoint(w->height() / 2, w->height() / 2))); }
+	void		Key(Qt::Key key, Qt::KeyboardModifiers m = Qt::NoModifier) const	{ QTest::keyClick(window.windowHandle(), key, m); }
+	void		Type(const char * text) const		// in place of what is there
+	{
+		Field()->setFocus();
+		Field()->selectAll();
+		if (!*text) Key(Qt::Key_Delete);
+		for (; *text; ++text) QTest::keyClick(window.windowHandle(), *text);
+	}
+	static QWidget *	List(void)			{ return QApplication::activePopupWidget(); }
+	[[nodiscard]] bool	Opens(void) const	// with a click
+	{
+		KeepPopup keep;
+		Click(Box());
+		if (!PopupStays([&] { return List() && Box()->view()->window() == List(); })) return false;
+		Box()->view()->setCurrentIndex(Box()->model()->index(Box()->currentIndex(), 0));
+		return true;
+	}
+	void		ListKey(Qt::Key key) const
+	{
+		qt_handleKeyEvent(List()->windowHandle(), QEvent::KeyPress, key, Qt::NoModifier);
+		qt_handleKeyEvent(window.windowHandle(), QEvent::KeyRelease, key, Qt::NoModifier);
+	}
+	[[nodiscard]] bool	IsBack(void) const	// the keyboard, after a list
+	{
+		return QTest::qWaitFor([&] { return !List() && QGuiApplication::focusWindow() == window.windowHandle(); });
 	}
 };
 
@@ -23666,6 +23775,316 @@ private Q_SLOTS:
 		const string now = typed && !changes.isEmpty() ? "{no-entry,@R}ILS5" : "{@R,no-entry}ILS";
 		QCOMPARE(stored(sign), now);
 		QCOMPARE(stored(other), changes == "all" ? now : string("{@Y}C"));
+	}
+
+	#define OPTION(o)																										\
+		o.window.show();																									\
+		QTRY_VERIFY2((HasFocus(&o.window) && QApplication::activeWindow() == &o.window) || AskForFocus(&o.window), qPrintable(WhoHasFocus()));	\
+		o.away->setFocus()
+
+	void optionWrites_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<QString>("typed");						// or picked
+		QTest::addColumn<QString>("again");						// the same value
+		QTest::newRow("yes/no") << "Center" << "" << "";
+		QTest::newRow("choice") << "Surface" << "Concrete" << "Concrete";
+		QTest::newRow("one of a set") << "Markings" << "Concrete" << "Concrete";
+		QTest::newRow("whole number") << "Slop" << "12" << "12.0";
+		QTest::newRow("number") << "Height" << "45,5" << "45.500";
+		QTest::newRow("text") << "Resource" << "Alpha" << "Alpha";
+	}
+	void optionWrites()
+	{
+		QFETCH(QString, name);
+		QFETCH(QString, typed);
+		QFETCH(QString, again);
+		if (name == "Surface" || name == "Markings") NEED_POPUPS();
+		OptionWindow o(name.toUtf8());
+		OPTION(o);
+		const auto enter = [&](const QString& to)
+		{
+			if (o.Check())
+			{
+				o.Click(o.Check());
+				return;
+			}
+			if (o.Field())
+			{
+				o.Type(to.toUtf8());
+				o.Key(Qt::Key_Return);
+				return;
+			}
+			QVERIFY(o.Opens());
+			o.Box()->view()->setCurrentIndex(o.Box()->model()->index(o.Box()->findText(to), 0));
+			o.ListKey(Qt::Key_Return);
+			QVERIFY(o.IsBack());
+		};
+		const auto stored = [&]
+		{
+			const PropertyVal_t& v = o.Value();
+			switch (v.prop_kind) {
+			case prop_Bool:		return v.int_val == 0;
+			case prop_Enum:		return v.int_val == 11;
+			case prop_EnumSet:	return v.set_val == set<int>({ 11 });
+			case prop_Int:		return v.int_val == 12;
+			case prop_Double:	return v.double_val == 45.5;
+			default:			return v.string_val == "Alpha";
+			}
+		};
+		enter(typed);
+		QTRY_COMPARE(o.leaves, 1);
+		QCOMPARE(o.tool.writes, 1);
+		QCOMPARE(o.changes, 1);
+		QCOMPARE(o.Value().prop_kind, o.tool.all[o.n].info.prop_kind);
+		QVERIFY(stored());
+		if (o.Check()) return;									// each click is another value
+		enter(again);
+		QTRY_COMPARE(o.leaves, 2);
+		QTest::qWait(50);
+		QVERIFY(stored());
+		QCOMPARE(o.tool.writes, 1);
+		QCOMPARE(o.changes, 1);
+		QCOMPARE(o.leaves, 2);
+		if (name == "Height") QCOMPARE(o.Field()->text(), QString("45.50"));
+		if (name != "Markings") return;
+		enter("None");
+		QVERIFY(o.Value().set_val.empty());						// not { 0 }
+		QCOMPARE(o.tool.writes, 2);
+	}
+
+	void optionTyping()
+	{
+		OptionWindow o("Height");
+		OPTION(o);
+		QCOMPARE(o.option->findChild<QLabel *>()->text(), QString("Height (m)"));
+		QCOMPARE(o.Field()->text(), QString("10.12"));
+		QVERIFY(!o.option->HasTypedValue());
+
+		// Only looked at: the digits that don't show stay
+		o.Field()->setFocus();
+		o.Key(Qt::Key_Return);
+		QCOMPARE(o.leaves, 1);
+		o.away->setFocus();
+		QCOMPARE(o.tool.writes, 0);
+
+		o.Type("20");
+		QVERIFY(o.option->HasTypedValue());
+		o.Key(Qt::Key_Return);
+		QCOMPARE(o.Value().double_val, 20.0);
+		QCOMPARE(o.leaves, 2);
+		o.away->setFocus();
+		QVERIFY(o.tool.writes == 1 && o.changes == 1 && o.leaves == 2);
+
+		o.Type("30");
+		o.Key(Qt::Key_Escape);
+		QCOMPARE(o.Field()->text(), QString("20.00"));
+		QCOMPARE(o.leaves, 3);
+		o.away->setFocus();
+		QCOMPARE(o.tool.writes, 1);
+
+		o.Type("30");
+		o.away->setFocus();
+		QCOMPARE(o.Value().double_val, 30.0);
+		QVERIFY(o.tool.writes == 2 && o.changes == 2 && o.leaves == 3);
+
+		// No number: Return leaves the user in the field
+		o.Type("");
+		QVERIFY(!o.option->HasTypedValue());
+		o.Key(Qt::Key_Return);
+		QVERIFY(o.Field()->hasFocus() && o.Field()->text().isEmpty() && o.leaves == 3);
+		o.option->Sync();
+		QVERIFY(o.Field()->text().isEmpty());
+		o.away->setFocus();
+		QCOMPARE(o.Field()->text(), QString("30.00"));
+		QCOMPARE(o.tool.writes, 2);
+
+		// Something else changes the tool
+		o.Type("40");
+		o.Value().double_val = 35;
+		o.option->Sync();
+		QCOMPARE(o.Field()->text(), QString("40"));
+		QVERIFY(o.option->HasTypedValue());
+		o.option->EndEdit(false);
+		QCOMPARE(o.Field()->text(), QString("35.00"));
+		o.Type("40");
+		o.option->EndEdit(true);
+		QVERIFY(o.Value().double_val == 40 && o.tool.writes == 3 && o.leaves == 3 && !o.option->HasTypedValue());
+		o.Field()->selectAll();
+		o.option->Sync();
+		QCOMPARE(o.Field()->selectedText(), QString("40.00"));
+		o.tool.all[o.n].info.units = "ft";
+		o.Value().double_val = 131.234;
+		o.option->Sync();
+		QCOMPARE(o.Field()->text(), QString("131.23"));
+		QCOMPARE(o.option->findChild<QLabel *>()->text(), QString("Height (ft)"));
+
+		// Gone from its tool
+		o.Type("50");
+		o.option->setEnabled(false);
+		QVERIFY(!o.option->HasTypedValue());
+		o.option->EndEdit(true);
+		QCOMPARE(o.tool.writes, 3);
+	}
+
+	void optionLists()
+	{
+		NEED_POPUPS();
+		OptionWindow o("Surface");
+		OPTION(o);
+		QCOMPARE(o.Box()->count(), 3);
+		StOptions::Option& stored = o.tool.all[o.n];
+		stored.choices[9] = { "Above the others", true };
+		stored.choices[13] = { "Water", false };
+		o.option->Sync();
+		QCOMPARE(o.Box()->count(), 5);
+		QCOMPARE(o.Box()->currentText(), QString("Asphalt"));
+		stored.val.int_val = 12;
+		o.option->Sync();
+		QCOMPARE(o.Box()->currentText(), QString("Transparent, with a long name"));
+		QVERIFY(o.tool.writes == 0 && o.changes == 0);
+
+		// A list that changes while it is open closes, as its rows mean something else now
+		QVERIFY(o.Opens());
+		o.option->Sync();
+		QVERIFY(o.List());
+		stored.choices.erase(9);
+		o.option->Sync();
+		QVERIFY(o.IsBack());
+		QTest::qWait(50);
+		QVERIFY(o.Box()->count() == 4 && o.leaves == 0 && o.tool.writes == 0);
+		QVERIFY(o.Opens());
+		o.ListKey(Qt::Key_Escape);
+		QVERIFY(o.IsBack());
+		QTRY_COMPARE(o.leaves, 1);
+		QVERIFY(o.Opens());
+		o.option->EndEdit(true);
+		QVERIFY(o.IsBack());
+		QTest::qWait(50);
+		QVERIFY(o.leaves == 1 && o.tool.writes == 0);
+
+		// Keys on the closed box change it, and one stays there
+		o.Box()->setFocus();
+		o.Key(Qt::Key_Up);
+		QVERIFY(stored.val.int_val == 11 && o.tool.writes == 1 && o.changes == 1);
+		o.Key(Qt::Key_Up);
+		QTest::qWait(50);
+		QVERIFY(stored.val.int_val == 10 && o.tool.writes == 2 && o.leaves == 1);
+		o.Key(Qt::Key_Escape);
+		QCOMPARE(o.leaves, 2);
+
+		// What the tool doesn't take
+		o.tool.on_write = [&](int) { stored.val.int_val = 12; };
+		o.Key(Qt::Key_Down);
+		QCOMPARE(o.Box()->currentText(), QString("Transparent, with a long name"));
+	}
+
+	void optionShowsWhatIsNotInTheList()					// and doesn't write another value for it
+	{
+		StOptions tool;
+		const int set_of = tool.FindProperty("Markings"), one = tool.FindProperty("Surface");
+		tool.all[set_of].val.set_val = { 10, 11 };
+		tool.all[one].val.int_val = 99;							// has no name
+		for (int n : { set_of, one })
+		{
+			WED_ToolOption option(nullptr, &tool, n);
+			QComboBox * box = option.findChild<QComboBox *>();
+			for (int times = 0; times < 2; ++times)
+			{
+				QCOMPARE(box->currentIndex(), -1);
+				QCOMPARE(box->placeholderText().trimmed(), QString(n == one ? "" : "Asphalt, Concrete"));
+				QFont larger = option.font();
+				larger.setPointSizeF(larger.pointSizeF() * 1.5);
+				const int before = option.sizeHint().width();
+				option.setFont(larger);
+				QTRY_VERIFY(option.sizeHint().width() > before);
+				option.Sync();
+			}
+			QCOMPARE(tool.writes, 0);
+			box->setCurrentIndex(0);
+			QCOMPARE(tool.writes, 1);
+			tool.writes = 0;
+		}
+		QVERIFY(tool.all[set_of].val.set_val.empty() && tool.all[one].val.int_val == 10);
+	}
+
+	void optionMatches()
+	{
+		StOptions tool;
+		const int n = tool.FindProperty("Surface");
+		WED_ToolOption option(nullptr, &tool, n);
+		const StOptions::Option before = tool.all[n];
+		QVERIFY(option.Matches());
+		tool.all[n].val.int_val = 11;
+		tool.all[n].choices.erase(12);
+		QVERIFY(option.Matches());
+		const std::function<void(PropertyInfo_t&)> changes[] = { [](PropertyInfo_t& i) { i.prop_kind = prop_RoadType; }, [](PropertyInfo_t& i) { i.prop_name = "."; }, [](PropertyInfo_t& i) { i.domain = 2; } };
+		for (auto& change : changes)
+		{
+			change(tool.all[n].info);
+			QVERIFY(!option.Matches());
+			tool.all[n] = before;
+			QVERIFY(option.Matches());
+		}
+		tool.all.resize(n);
+		QVERIFY(!option.Matches());
+		tool.all.push_back(before);
+		QVERIFY(WED_ToolOption::IsShown(&tool, n));
+		for (const char * name : { ".", "" })
+		{
+			tool.all[n].info.prop_name = name;
+			QVERIFY(!WED_ToolOption::IsShown(&tool, n));
+		}
+	}
+
+	void optionCheckKeepsTheFocus()							// after Space, but a click leaves
+	{
+		OptionWindow o("Center");
+		OPTION(o);
+		o.Click(o.Check());
+		QVERIFY(o.leaves == 1 && o.Value().int_val == 0 && o.away->hasFocus());
+		o.Check()->setFocus();
+		o.Key(Qt::Key_Space);
+		QVERIFY(o.leaves == 1 && o.Value().int_val == 1 && o.Check()->hasFocus());
+		o.Key(Qt::Key_Escape);
+		QCOMPARE(o.leaves, 2);
+		QCOMPARE(o.tool.writes, 2);
+	}
+
+	void optionIsLost_data()
+	{
+		QTest::addColumn<QString>("name");
+		QTest::addColumn<bool>("in_the_tool");
+		for (const char * name : { "Height", "Surface", "Center" })
+			for (bool in_the_tool : { false, true }) QTest::addRow("%s, %s", name, in_the_tool ? "while the tool writes" : "after it") << name << in_the_tool;
+	}
+	void optionIsLost()										// from the event loop, while a dialog asks something about the new value
+	{
+		QFETCH(QString, name);
+		QFETCH(bool, in_the_tool);
+		OptionWindow o(name.toUtf8());
+		OPTION(o);
+		int before = 0;
+		const auto ask = [&]
+		{
+			++before;
+			QDialog question;
+			QTimer::singleShot(100, &question, &QDialog::accept);
+			o.option->Sync();
+			o.option->EndEdit(true);
+			question.exec();
+		};
+		if (in_the_tool)	o.tool.on_write = [&](int) { ask(); };
+		else				o.option->on_change = ask;
+		if (o.Field())		o.Type("20");
+		else				(o.Box() ? static_cast<QWidget *>(o.Box()) : o.Check())->setFocus();
+		o.Key(o.Field() ? Qt::Key_Return : o.Box() ? Qt::Key_Down : Qt::Key_Space);
+		QCOMPARE(before, 1);
+		QCOMPARE(o.tool.writes, 1);
+		QVERIFY(o.option);
+		delete o.option;
+		QTest::qWait(50);
+		QCOMPARE(o.tool.writes, 1);
 	}
 
 	#define TEXTURE(t)																										\

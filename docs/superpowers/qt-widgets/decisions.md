@@ -2270,3 +2270,16 @@ Decision 210 adds the file that WED may not replace.
 - **Not chosen:** the height from before it left. That would have to be noted for longer than one move, as it has been beside the other one since then.
 - **If the one next to it is low,** both are: the properties below the preview get 5/9 of its height.
 - **Reverse:** `ShareHeight` and its two uses in `SettleMove`.
+
+## 370. The list of a tool option writes whenever its choice changes, not only at `activated` (2026-12-31, part 10, task 3)
+
+- **Question:** the plan writes at `QComboBox::activated`. That comes only from the mouse and keys, not if code sets the choice, as `textureEditor` does, which has to pass unchanged.
+- **Choice:** `currentIndexChanged`. For the user it is the same moment: Qt sends it just before `activated`. While the option itself fills the box, it writes nothing.
+- **Reverse:** the `connect` for `mList` in `WED_ToolOption`'s constructor.
+
+## 371. A tool's list closes if its entries change while it is open (2026-12-31, part 10, task 3)
+
+- **Question:** the runways of a taxi route can change while their list is open: another airport, or an agent's edit. What then?
+- **Choice:** the list closes without a choice, and has the new entries when it is opened again. The keyboard stays with the box.
+- **Not chosen:** to change the rows under the mouse, as a click would then pick another runway than the one that was read; or to wait until the user has chosen, as that one may be gone.
+- **Reverse:** `CloseList()` in `WED_ToolOption::Show`.
