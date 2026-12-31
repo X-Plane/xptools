@@ -2,16 +2,15 @@
 #include "WED_ToolOption.qt.h"
 #include "GUI_QtFocus.qt.h"
 #include "GUI_Resources.h"
+#include "IPropertyObject.h"
 #include "XWin.qt.h"
 
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
 #include <QButtonGroup>
-#include <QComboBox>
 #include <QGridLayout>
 #include <QIconEngine>
-#include <QLineEdit>
 #include <QPainter>
 #include <QScrollArea>
 #include <QStyle>
@@ -62,11 +61,36 @@ static QImage	LoadShapes(void)	// of all tools
 	return shapes;
 }
 
+// One property of each kind that an option looks different for
+class SampleTool : public IPropertyObject {
+public:
+	int		FindProperty(const char *) const override								{ return -1; }
+	int		CountProperties(void) const override									{ return 5; }
+	void	GetNthPropertyInfo(int n, PropertyInfo_t& info) const override
+	{
+		const int kinds[] = { prop_Bool, prop_String, prop_Enum, prop_EnumSet, prop_TaxiSign };
+		info = PropertyInfo_t();
+		info.prop_kind = kinds[n];
+		info.prop_name = "X";
+	}
+	void	GetNthPropertyDict(int, PropertyDict_t& dict) const override			{ dict.clear(); }
+	void	GetNthPropertyDictItem(int, int, string& item) const override			{ item.clear(); }
+	void	GetNthProperty(int, PropertyVal_t& val) const override					{ val = PropertyVal_t(); val.string_val = "{@L}A"; }
+	void	SetNthProperty(int, const PropertyVal_t&) override						{ }
+	void	DeleteNthProperty(int) override											{ }
+};
+
 // First in the bar, and as high as the highest option. Else the map would get another size with each tool, as some have only check boxes, or no options.
 class Strut : public QWidget {
 public:
 	Strut(void)									{ setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred); }
-	QSize	sizeHint(void) const override		{ return QSize(0, max(QComboBox().sizeHint().height(), QLineEdit().sizeHint().height())); }
+	QSize	sizeHint(void) const override
+	{
+		SampleTool tool;
+		int height = 0;
+		for (int n = 0; n < tool.CountProperties(); ++n) height = max(height, WED_ToolOption(nullptr, &tool, n).sizeHint().height());
+		return QSize(0, height);
+	}
 };
 
 // Qt closes the row behind ">>" when the mouse has left the bar, at once or after a popup. While the keyboard is in the bar that has to wait, or what is typed on goes to the map.
