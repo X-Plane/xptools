@@ -544,8 +544,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 
 **Widgets that are no panels** (nothing in WED uses them yet): `XWin::AddContentTools` puts one beside the content and one over its top right corner, `XWin::AddTopBar` a `QToolBar` across the whole window. Call them before `AddPanel`.
 - The central widget is then a box with a grid, and `XWinQtImpl::content` is in it. `content` is still the OpenGL widget, everywhere. **`content->geometry()` is its place in that box, not in the window**: take `mapTo` or `XWin::GetContentRect`.
-- Sums of widths with the panels count the tools: what the middle needs at least is `centralWidgetItem->minimumSize()` of Qt's layout, not `content->minimumWidth()` (test: `panelsMoveBesideTools`).
-- The widget beside the content always has the width of its size hint, also beside a wide panel: `AddContentTools` makes its horizontal policy `Fixed`, so don't give it another one later. If the hint changes, the widget must
+- The widget beside the content always has the width of its size hint, also beside a wide panel: `AddContentTools` makes its horizontal policy `Fixed`, so don't give it another one later, nor a `setMinimumWidth` below the hint, which undoes it. If the hint changes, the widget must
   call `updateGeometry` (test: `toolsKeepTheirWidth`).
 - The least height of the window is that of the content, the menu bar and the top bar (`SetLeastHeight`). The widget beside the content is as high as that and asks for no height itself, so it gets cut in a low window.
 - Tests: `contentTools`, `cornerIsOnTop`, `topBar`, `panelsStillTakeRoom`, `leastHeightWithTools`, and `grabWithTools` for the picture.
@@ -578,16 +577,12 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 - **Panels can also be put beside each other** (`AllowNestedDocks`). Qt looks at that option only where a panel is dropped; layouts with such panels it can store and restore without it.
   Restore Frames puts them below each other again, and `LeaveRoomForContent` shares the width among them, in the proportion that they have (test: `roomForContent`). What it is
   told as the least width is for the whole side. WED gives what the properties need alone, so if a stored layout has the hierarchy beside them and the window is small, their tabs are cut. Test of the rest: `panelsBesideEachOther`.
-- **If a panel moves, the map gives or gets the width** (`NotePanels`, `SettleMove`, decision 251). By itself Qt halves the panel where another one is dropped, and gives what a panel leaves to its neighbour.
-  - The widths are noted at the press on a title or its button, as a drag that has begun changes them; at `topLevelChanged(true)` for code that calls `setFloating`. They are given back at the next `LayoutRequest` after `topLevelChanged`.
-  - While `QMainWindowLayout::savedState` is valid, a drag or the animation at its end goes on, and Qt ignores `resizeDocks`. After a drag that ends outside of the window Qt sends no `LayoutRequest`, so `XWinQtDock::event` posts one.
-  - During the animation `geometry()` of a panel isn't where it ends up. `QMainWindowLayoutState::itemRect` says that.
-  - `resizeDocks` adds up a row at each of its panels, and the last one in the list says how wide the side is.
+- **Widths and heights after a move are Qt's**, but for one case (`SettleMove`, decision 251): Qt halves the panel where another one is dropped. If a panel with `keeps_width`, so the properties, then has less than it wants, it gets that, the other one its old width,
+  and the map pays. When a panel leaves, its neighbour gets the room.
+  - `topLevelChanged(false)` comes while Qt still has the state of the drag, and then it ignores `resizeDocks`. So `SettleMove` is a queued call from there.
   - `restoreState` also sends `topLevelChanged`; `SettlePanels(true)` forgets it, so stored layouts come back as they were.
   - `setFloating(false)`, which a double click on the title and its button call, docks a panel behind the tab that is in front. Only a drop raises it. So `SettleMove` does (decision 330, test: `dockedIntoTabs`).
-  - Heights are Qt's, but for one case: a panel that is higher than the others in the column can give gets its least height at the drop (`insertGap`), so from beside another one always. `ShareHeight` then divides what the one next to it had (decision 331).
-  - A panel that its button in the strip hides is left to Qt: the neighbour gets the room, and showing it again gives both their widths back.
-  - Tests: `droppedBesideAnother` and `detachedBesideAnother` in `WEDQtTest`. Real drags only on X11. `droppedBelowAnother` and `dockedIntoTabs` run everywhere: `Mover::Move` calls `unplug`, `hover` and `plug` of Qt's layout, as a drag does.
+  - Test: `droppedBesideAnother` in `WEDQtTest`, with a real drag only on X11. Elsewhere `Mover::Move` calls `unplug`, `hover` and `plug` of Qt's layout, as a drag does.
 - **The window doesn't grow for its panels.** Qt would make it as high as their least heights together: three below each other made a window of 400 rows 482 high, and that was stored as the user's.
   `SetMinContentSize` sets a least height for the window, which Qt then takes instead. A docked panel has `SetNoConstraint` in its layout, else it keeps its least height and lies on the next one; a floating one has its least size.
   If docked panels in a column want more than there is, the last can end a pixel or two below the window: `qGeomCalc` loses those that it takes from the lines between them. For two equal panels that is one if they lack an odd number of pixels, on every system. In `panelsKeepTheHeight` at a height of 400 that is so only with the Mac's line, as its one pixel is odd.

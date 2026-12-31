@@ -182,7 +182,6 @@ public:
 			// share: its part of the height at this side; 0: what the others leave.
 			// behind: the id of a panel. This one becomes a tab with it, and that one stays in front. Side, width and share don't count then.
 			// keeps_width: if the user puts it beside another panel, or another one beside it, it gets at least `width`, as far as there is room.
-			// If a panel moves, those that stay keep their widths, and the content gives or gets the difference.
 			void			AddPanel(const char * id, const char * title, int side, int width, QWidget * widget, double share = 0, const char * behind = nullptr, bool keeps_width = false);	// the window owns widget
 			// Else a wide panel, or the layout of a larger window, may leave nothing of it. If panels below each other need more height than the window has, they
 			// get less than that. The window doesn't grow for them.

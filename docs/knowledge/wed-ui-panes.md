@@ -511,6 +511,8 @@ editor use `PopupMenuDynamic`.
 - Its keys are Qt's. What it doesn't use goes nowhere, so Delete there never reaches the scenery. Only the shortcuts of the menus do, so give no menu
   item a shortcut without Ctrl or Alt.
 - `QAbstractItemModelTester` can't watch a model that lists more while it is looked at: open all folders before you attach it.
+- `MarkSelected` sets the current row through the selection model. After the view's own `setCurrentIndex`, also with an invalid index, `QAbstractItemView::focusInEvent` no longer makes the first row the current one until the next reset,
+  and with nothing selected nobody saw that the list had the focus. Test: `libraryTakesArrows`.
 
 Library selection is **not** document state and is **not** undoable.
 `Select` pushes the resource to `WED_LibraryPreviewWidget::SetResource` and to

@@ -69,8 +69,6 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 		double				share;			// of the height at its side there. 0: what the others leave
 		bool				behind;			// added as a tab behind another one, whose size counts
 		bool				keeps_width;	// beside another one it gets at least `width`
-		QRect				before = QRect();	// where NotePanels saw it last
-		Qt::DockWidgetArea	area_before = Qt::NoDockWidgetArea;	// at the last NotePanels. None if it wasn't docked
 	};
 	// Raise it when WED gets another panel or bar: stored layouts are then forgotten. In one that doesn't name the panel, Qt gives it any width it likes.
 	enum { layout_version = 6 };
@@ -79,9 +77,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 	void			ShowAsAtFirst(void);					// as they were added, with sizes for the window as it is now
 	void			SizePanels(void);						// only the sizes. All are docked where they were added
-	void			NotePanels(void);						// before the user moves one
-	void			AskToSettle(void);						// if one was moved: SettleMove comes soon, from the event loop
-	void			SettleMove(void);						// once Qt is done with it: the map gives or gets the width, not the panels beside it
+	void			SettleMove(void);						// after the user has docked one
 	void			SettlePanels(bool restored = false);	// what is behind another tab gets hidden, and the focus goes to what can be seen
 
 	// XWinPanelStrip.qt.cpp
@@ -113,7 +109,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	const bool		resizable;
 	int				size[2];				// of the content: as last asked for, or as reported by Qt
 	vector<Panel>	panels;
-	QDockWidget *	moved = nullptr;		// docked or detached since the last SettleMove
+	QDockWidget *	moved = nullptr;		// docked, and SettleMove comes soon
 	QByteArray		first_layout;			// saveState() with all panels where they were added. For their places, not their sizes
 	QToolBar *		strips[2] = { nullptr, nullptr };		// left and right, if there are panels
 	QToolBar *		top_bar = nullptr;
