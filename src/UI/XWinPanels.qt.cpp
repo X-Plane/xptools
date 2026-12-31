@@ -14,6 +14,7 @@
 #include <QImage>
 #include <QKeyEvent>
 #include <QLayout>
+#include <QLineEdit>
 #include <QMenuBar>
 #include <QMouseEvent>
 #include <QOpenGLWidget>
@@ -80,6 +81,26 @@ protected:
 	}
 #endif
 	void	focusInEvent(QFocusEvent * e) override		{ if (takes_focus) takes_focus->setFocus(e->reason()); }
+	// Escape goes back to the content. It comes here only if no widget in the panel has a use for it, so an open editor, list or popup has it first.
+	void	keyPressEvent(QKeyEvent * e) override
+	{
+		if (!e->matches(QKeySequence::Cancel))
+		{
+			QDockWidget::keyPressEvent(e);
+			return;
+		}
+		if (e->isAutoRepeat() || !mImpl->owner) return;		// a held one has closed an editor, say
+		if (QGuiApplication::mouseButtons() != Qt::NoButton) return;		// a drag would end as if the button was up
+		QLineEdit * field = qobject_cast<QLineEdit *>(focusWidget());
+		if (field && field->isClearButtonEnabled() && !field->text().isEmpty())		// a search
+		{
+			field->clear();
+			return;
+		}
+		const bool floats = isFloating();
+		mImpl->owner->FocusContent();
+		if (floats) mImpl->activateWindow();				// Qt then gives the keyboard to what has the focus in there
+	}
 private:
 	XWinQtImpl *	mImpl;
 	bool			mTitleHeld = false;		// that of the system, of a floating one

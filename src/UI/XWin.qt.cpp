@@ -776,6 +776,7 @@ void	XWinQtImpl::KeyEvent(QKeyEvent * e)
 		Move(QPoint(mouse[0], mouse[1]));		// tools look at the modifiers when the mouse moves
 		return;
 	}
+	if (down && e->isAutoRepeat() && e->key() == Qt::Key_Escape) return;		// can be held since it was in a panel, see XWinQtDock. A map tool would drop its shape.
 	if (down)									// ups would act twice: most of WED ignores the up flag
 		for (const XKey& k : XQt_MapKey(*e))
 			SendKey(k.ch, k.vk, k.flags);

@@ -163,10 +163,6 @@ In `WED_GroupCommands.cpp` each command has to deal with that. Moving both makes
 - `GetMyPosition()` of a selected object is an index in its own parent. In another one it can be past the end, which `AddChild` only checks in DEV builds.
 - Take what is deleted out of the selection, also if the same command has just put it there (Ungroup).
 
-### Don't edit `WED_GroupCommands.cpp.better`
-It is a stale copy (last touched in `c89843f9d`). No build file references it. All command
-implementations live in `WED_GroupCommands.cpp`.
-
 ## Architecture
 
 ### Window assembly (`WED_DocumentWindow` constructor)
@@ -372,6 +368,7 @@ A column for each selected object, a row for each property that one of them has.
 - **`WED_PopupEditor` is an editor that needs more room than a cell:** a clear widget over the cell, so the stored value shows through, which owns a `Qt::Popup` frame with the content. It knows no table.
   - The frame is a child of the editor, so Qt's delegate takes the popup's focus for that of the editor and doesn't end the edit. But Qt hides only the editor when it is done with it, not its windows, so `hideEvent` closes the popup.
   - Return, Enter, Tab and Escape close the popup and are then sent to the editor in the cell. So the delegate's `eventFilter` handles them as for a field: who gets the value, held keys, the next cell. Without a delegate they end the edit through `on_end`, and so do a click outside, Alt+Down and F4 in both cases.
+  - The Escape that closes an editor or a popup, here or in the hierarchy, goes no further. The next one gives the keyboard to the map: see [gui-framework.md](gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
   - `on_end` comes from the event loop. **It can't tell what ended the edit, so it never means "for all":** `keyboardModifiers()` would have the Alt of Alt+Tab, or the Ctrl of a click.
   - The popup keeps a press on its own cell and closes at the release. If it closed at the press, the table would get the release, take it for a click, and open it again.
   - On Wayland a program doesn't know where its window is. `_q_waylandPopupAnchorRect` and its likes tell the compositor where the cell is, and it puts the popup below or above. These are properties of Qt's Wayland plugin that aren't documented: look at `createPositioner` in `qwaylandxdgshell.cpp` at each new Qt. Without them the popup covers the cell at the lower edge of the screen, nothing worse.

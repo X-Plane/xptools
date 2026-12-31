@@ -624,6 +624,13 @@ from there to the document window.
     One whose proxy takes only clicks, as in the preview and the texture editor, does no harm.) Say with `XQt_SetPanelFocus` what gets the focus instead.
   - A floating panel is a window of its own for Tab, with a ring of its own.
   - On a Mac the system's setting for keyboard navigation says whether Tab goes to more than texts and lists.
+- **Escape in a panel gives the keyboard back to the content** (`XWinQtDock::keyPressEvent`, decision 378). It is no shortcut: Qt offers a key press to the focused widget, then to each parent up to the window, so the dock only gets the Escape that no widget in it
+  has used, docked or floating. An open editor, list or popup closes with it and accepts it. As a `QShortcut` the dock would come first and need a `ShortcutOverride` from each of them. Tests: `escapeInPanel` in `XWinQtTest`, `escapeGoesToTheMap` in `WEDQtTest`.
+  - **A new widget in a panel must ignore an Escape that it has no use for,** as Qt's do (`QLineEdit`, `QComboBox`, item views), else the way back ends there. And it must accept the one that it uses.
+  - A `QLineEdit` with a clear button counts as a search: the first Escape clears its text.
+  - **A held Escape does one thing only** (decision 379): the dock and the content (`XWinQtImpl::KeyEvent`) ignore its repeats. Else holding it would close an editor, go to the map and drop a half-drawn shape there.
+  - From a floating panel the document's window is activated too, after its content has the focus. If the system refuses that, the content has the keyboard as soon as the user goes there. On X11 Qt asks with the time of the last real event, and the server ignores a request
+    that is older than the last change of the focus. A synthetic key has no time, so a test calls `TellTimeOnX11` first (`test/qt/ActiveWindow.h`), and waits with `IsActiveForAll` until the window manager has followed.
 - **A press can come after its release.** Qt moves the focus before it delivers a press. If the widget that loses it opens a modal box (a refused name, say), the press comes when that is closed, and the release never.
   Ask `XQt_IsReleaseLost` at the press; `XWinQtImpl::Press` and `WED_EditView`, the base of the hierarchy and of the table of properties, do, else the map would go on drawing without a button. It knows whether the QWindow got `QEvent::WindowBlocked` since the press arrived there. Qt sends that for
   every modal window, also for the native ones of the system (`WA_DontShowOnScreen` in `QWidgetPrivate::show_sys`).
@@ -636,7 +643,7 @@ from there to the document window.
 - Cut, Copy, Paste, Clear and Select All go to a focused `QLineEdit`, always. Undo and Redo from the menu go to it as long as it has something to
   undo, then to the document. The key Ctrl+Z never gets that far, as `QLineEdit` keeps it (by Qt's source also on the Mac, not tried). Other text widgets need an extension here.
   On Linux `QLineEdit` also keeps Ctrl+U (deletes the text) and Ctrl+E (end of the line), which are menu shortcuts of WED.
-- **A key that no widget in the panel uses is dropped.** It doesn't reach `GUI_Window::KeyPressed`, so no map tool gets it. Menu shortcuts do work in a
+- **A key that no widget in the panel uses is dropped,** except Escape (see above). It doesn't reach `GUI_Window::KeyPressed`, so no map tool gets it. Menu shortcuts do work in a
   panel, floating too. So a menu item with a plain key would act from a list or button there; `EveryShortcut` in `test/qt/WEDQtTest.cpp` fails if one is added.
 - Delete it before its parent commander. While that lives on, `~GUI_Commander` takes the focus from whoever has it.
 - Don't move Qt's focus into a panel from a handler of a table or text field: that would delete the field that is running.

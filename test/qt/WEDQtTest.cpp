@@ -12,6 +12,7 @@
 #include <curl/curl.h>
 #include "curl_http.h"
 #endif
+#include "ActiveWindow.h"
 #include "NeedPopups.h"
 #include "XQtApp.qt.h"
 #include <climits>
@@ -19399,9 +19400,14 @@ private Q_SLOTS:
 			QCOMPARE(tree.Marked(), tree.Selected());
 			doc.Key(Qt::Key_Return);
 			doc.Key(Qt::Key_Enter, Qt::KeypadModifier);
-			doc.Key(Qt::Key_Escape);
 			QVERIFY(tree.search->hasFocus());
 			QCOMPARE(tree.search->text(), QString("hang"));
+			doc.Key(Qt::Key_Escape);							// clears it
+			QVERIFY(tree.search->hasFocus());
+			QCOMPARE(tree.search->text(), QString());
+			QCOMPARE(tree.Rows(), all);
+			QVERIFY(tree.IsOnly("Hangar"));
+			doc.Type("hang");
 			for (int n = 0; n < 4; ++n) doc.Key(Qt::Key_Backspace);
 			QCOMPARE(tree.Rows(), all);
 			QVERIFY(tree.IsOnly("Hangar"));
@@ -28793,6 +28799,171 @@ private Q_SLOTS:
 		is_ring(floating, float_from);
 	}
 
+	void escapeGoesToTheMap_data()
+	{
+		QTest::addColumn<QString>("from");
+		QTest::addColumn<bool>("floating");
+		for (const char * from : { "library", "library search", "libraries", "preview", "hierarchy", "hierarchy search", "table", "tabs", "texture", "texture option",
+								   "open libraries", "open name", "open sign in the hierarchy", "open number", "open list", "changed list", "open set", "open sign", "open texture option" })
+			QTest::newRow(from) << from << false;
+		for (const char * from : { "library", "hierarchy search", "table", "open libraries", "open name", "open sign in the hierarchy", "open number", "open list", "open set", "open sign" })
+			QTest::newRow(qPrintable(QString("floating, ") + from)) << from << true;
+	}
+	void escapeGoesToTheMap()								// from each panel. With something open or typed the first one only drops that.
+	{
+		NEED_POPUPS();
+		QFETCH(QString, from);
+		QFETCH(bool, floating);
+		SetDefaultWindow(1400, 900);
+		Doc doc;
+		SETS(doc);
+		const string sign = "{@L}A";
+		SelectThings(doc, { from == "open number" ? "09/27" : from == "open set" ? "Zone" : sign.c_str() });
+		Front(doc);
+		Library lib(doc);
+		Preview preview(doc);
+		Hierarchy tree(doc);
+		Properties p(doc);
+		const EditorsIn<QTreeView> in = { tree.list };
+		QTRY_VERIFY(p.IsRight());
+		XWinQtImpl * im = ImplOf(doc.w);
+		if (from.contains("texture")) p.Mode(tab_Texture);
+
+		// A shape that isn't finished
+		WED_MapPane * pane = doc.w->GetMapPane();
+		ChooseTool(doc, "Taxiway");
+		if (QTest::currentTestFailed()) return;
+		const auto tool = [&] { return string(pane->GetNthTool(pane->GetCurrentTool())->GetToolName()); };
+		const auto points = [&] { return dynamic_cast<IControlHandles *>(pane->GetNthTool(pane->GetCurrentTool()))->CountControlHandles(0) / 3; };
+		int b[4];
+		pane->GetMap()->GetBounds(b);
+		for (int x : { 0, 80 }) QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, doc.At((b[0] + b[2]) / 2 + x, (b[1] + b[3]) / 2));
+		QCOMPARE(points(), 2);
+
+		QDockWidget * dock = from.contains("librar") ? lib.dock : from == "preview" ? preview.dock : from.contains("hierarchy") || from.endsWith("name") ? tree.dock : p.dock.data();
+		if (floating)
+		{
+			dock->setFloating(true);
+			QVERIFY(QTest::qWaitForWindowExposed(dock));
+			dock->resize(400, 400);
+			QTRY_VERIFY(IsActiveForAll(dock->windowHandle()) || AskForFocus(dock));
+		}
+		const auto window = [&] { return dock->window()->windowHandle(); };
+		const auto focus = [&](QWidget * to)
+		{
+			to->setFocus();
+			QTRY_VERIFY(QApplication::focusWidget() == to && HasFocus(dock->window()));
+		};
+		const auto key = [&](int k, const char * text = "", bool repeats = false)
+		{
+			QWidget * popup = QApplication::activePopupWidget();
+			qt_handleKeyEvent(popup ? popup->windowHandle() : window(), QEvent::KeyPress, Qt::Key(k), Qt::NoModifier, text, repeats);
+		};
+		const int edit = APL ? Qt::Key_Return : Qt::Key_F2;
+		QComboBox * snap = p.texture->findChild<QComboBox *>();
+		if (from == "library")				focus(lib.list);
+		if (from == "library search")		focus(lib.field);
+		if (from.endsWith("libraries"))		focus(lib.packs);
+		if (from == "preview")				focus(preview.view);
+		if (from.startsWith("hierarchy"))	focus(from == "hierarchy" ? static_cast<QWidget *>(tree.list) : tree.search);
+		if (from == "table")				focus(p.table);
+		if (from == "tabs")					focus(p.mode);
+		if (from == "texture")				focus(p.texture->findChild<QOpenGLWidget *>());
+		if (from.endsWith("texture option"))
+		{
+			for (QToolButton * tool : p.texture->findChildren<QToolButton *>()) if (tool->text() == "Vertex Tool") tool->click();
+			focus(snap);
+		}
+		if (QTest::currentTestFailed()) return;
+
+		const bool open = from.contains("open") || from == "changed list", search = from.endsWith("search");
+		const string before = doc.Content();
+		const QString words = from == "library search" ? "obj" : "Han";
+		if (search) for (QChar c : words) key(c.toUpper().unicode(), QByteArray(1, c.toLatin1()).constData());
+		if (search) QCOMPARE(static_cast<QLineEdit *>(QApplication::focusWidget())->text(), words);
+		KeepPopup keep;
+		const auto has_popup = [&] { return QApplication::activePopupWidget() != nullptr; };
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			if (from == "open libraries" || from == "open texture option")
+			{
+				static_cast<QComboBox *>(QApplication::focusWidget())->showPopup();
+				QVERIFY(PopupStays(has_popup));
+				key(Qt::Key_Down);
+			}
+			if (from == "open name" || from == "open sign in the hierarchy")
+			{
+				tree.list->setCurrentIndex(tree.Row(from == "open name" ? "Hangar" : sign));
+				QVERIFY(in.HasFocus() || (tree.list->setFocus(), in.HasFocus()));
+				if (from == "open name")	key(edit);
+				else						QVERIFY(in.Pops([&] { key(edit); }));
+				if (from == "open name")	{ QVERIFY(tree.Editor()); key(Qt::Key_X, "x"); QCOMPARE(tree.Editor()->text(), QString("x")); }
+				else						{ in.TypeSign("7"); QCOMPARE(in.Sign()->GetCode(), string("{@L}A7")); }
+			}
+			if (from == "open number")	QVERIFY(p.Type("09/27", "Width", "33"));
+			if (from.endsWith(" list"))
+			{
+				QVERIFY(p.Lists([&] { p.Click(sign.c_str(), "Size"); }));
+				key(p.Box()->currentIndex() ? Qt::Key_Up : Qt::Key_Down);
+				if (from == "changed list")						// the box alone, with another value
+				{
+					keep.Stop();
+					key(Qt::Key_Escape);
+					QTRY_VERIFY(!has_popup() && !p.Box());
+					p.table->setCurrentIndex(p.Find(sign.c_str(), "Size"));
+					QVERIFY(p.HasFocus());
+					p.table->edit(p.table->currentIndex());
+					QVERIFY(p.Box() && !has_popup());
+					key(p.Box()->currentIndex() ? Qt::Key_Up : Qt::Key_Down);
+					QVERIFY(p.Box()->property("first").toInt() != p.Box()->currentIndex());
+				}
+			}
+			if (from == "open set")
+			{
+				QVERIFY(p.Pops([&] { p.Click("Zone", "Exclusions"); }));
+				key(Qt::Key_Space, " ");
+				QVERIFY(p.Ticked() != QStringList("Objects"));
+			}
+			if (from == "open sign")
+			{
+				QVERIFY(p.Pops([&] { p.Click(sign.c_str(), "Name"); }));
+				p.TypeSign("7");
+				QCOMPARE(p.Sign()->GetCode(), string("{@L}A7"));
+			}
+			if (QTest::currentTestFailed()) return;
+			keep.Stop();										// Qt closes a list as KeepPopup must not let the system do it
+			if (open || search)
+			{
+				key(Qt::Key_Escape, "\x1b");
+				QTRY_VERIFY(!has_popup() && !WED_GetCellEditor(tree.list) && !WED_GetCellEditor(p.table));
+				QTRY_VERIFY(HasFocus(dock->window()));
+				key(Qt::Key_Escape, "\x1b", true);				// still held
+				QVERIFY2(dock->isAncestorOf(QApplication::focusWidget()), qPrintable(WhatIsOpen()));
+				if (search) QCOMPARE(static_cast<QLineEdit *>(QApplication::focusWidget())->text(), QString());
+				QCOMPARE(points(), 2);
+			}
+			QTRY_VERIFY(IsActiveForAll(window()));
+			TellTimeOnX11();
+			key(Qt::Key_Escape, "\x1b");
+			QTRY_VERIFY2(QApplication::focusWidget() == im->content && IsActiveForAll(im->windowHandle()), qPrintable(WhatIsOpen()));
+		}), open && from.endsWith("name") ? QStringList("Change Selection") : QStringList());
+		if (QTest::currentTestFailed()) return;
+		QVERIFY(doc.w->IsFocused());
+		if (from != "open name") QVERIFY(doc.Content() == before);
+		QVERIFY(doc.Find("Hangar") && doc.Find(sign));
+		QCOMPARE(CellOf(doc.Find("09/27"), "Width").val.double_val, 45.0);
+
+		// The points are for the next one, but not while it is held
+		QCOMPARE(tool(), string("Taxiway"));
+		QCOMPARE(points(), 2);
+		qt_handleKeyEvent(doc.Window(), QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier, "\x1b", true);
+		QCOMPARE(points(), 2);
+		doc.Key(Qt::Key_Escape);
+		QCOMPARE(points(), 0);
+		doc.Type("r");
+		QCOMPARE(tool(), string("Runway"));
+	}
+
 	void propertyPanelRefills()
 	{
 		Doc doc = NewDoc();
@@ -30928,7 +31099,7 @@ private Q_SLOTS:
 			QTRY_VERIFY(lib.list->hasFocus());
 			const string before = doc.Content();
 			const int tool = pane->GetCurrentTool();
-			for (Qt::Key k : { Qt::Key_Delete, Qt::Key_Backspace, Qt::Key_Escape, Qt::Key_Return, Qt::Key_V })
+			for (Qt::Key k : { Qt::Key_Delete, Qt::Key_Backspace, Qt::Key_Return, Qt::Key_V })		// Escape: see escapeGoesToTheMap
 			{
 				QTest::keyClick(window, k);
 				QVERIFY2(doc.Content() == before, qPrintable(QKeySequence(k).toString()));

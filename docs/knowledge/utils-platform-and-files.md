@@ -276,7 +276,6 @@ file dead?".
 | XUtils | – | – | – | ObjView, XGrinder (`UI/XGUIApp.cpp`, `UI/XGrinderApp.cpp`) and out-of-scope tools |
 | PerfUtils.h (header-only) | ✓ | – | – | `StElapsedTime` logs via `LOG_MSG`, so it prints only in WED |
 | ProgressUtils.h (header-only) | – | – | – | only out-of-scope XESCore/RenderFarm code includes it |
-| CarbonMemMap.h, MemIStreamBuf.h | – | – | – | **not included anywhere in `src/`**: dead |
 
 DDSTool also compiles `BitmapUtils` (see
 [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md)). WED compiles two XESCore files,

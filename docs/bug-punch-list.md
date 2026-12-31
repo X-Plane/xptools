@@ -702,11 +702,21 @@ have no procedure. Decision (2026-09-25): turn them into a scripted regression c
 baseline first).
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md).
 
-### Delete dead files (cleanup)
-Decision (2026-09-25): remove `src/Utils/CarbonMemMap.h` and `src/Utils/MemIStreamBuf.h` (included
-nowhere), `src/WEDWindows/WED_GroupCommands.cpp.better` (no build reference), and
-`WED_TerraserverLayer` (never instantiated, not in `cmake/WED.cmake`). Keep `ObjUtils.cpp` in the
-WED target.
+### Files without a user, to be decided (cleanup)
+None of these had a user in this repo before the port to Qt either (searched in all targets and for all platforms, 2026-12-31). The sources of RenderFarm and MeshTool aren't in it, so they weren't searched.
+- **Compiled into WED, called by nobody:** `WED_UIMeasurements.{h,cpp}` (`src/WEDMap/`) with its resource `ui_measurements.txt`, and
+  `BWImage.{h,cpp}` with `PolyRasterUtils.h` (`src/Utils/`), which only `BWImage` includes.
+- **Compiled into WED on Mac and Windows only, called by nobody:** `src/Network/` `PCSBSocketUDP.h`, `PCSBSocketUDP.lin.cpp`, `PCSBSocketUDP.win.cpp`.
+- **Pictures in every WED that no code names:** `line_ILSCriticalCenterW.png`, `line_BILSCriticalCenterW.png` (`src/WEDResources/line_types/`).
+- **Pictures that are only in the repo:** `checkbutton.png`, `pushbutton.png`, `radiobutton.png` and `handles/handle_arrowhead_lg.png`, each in a comment of `cmake/WED.cmake`.
+  Art sources: `map_tools.psd`, `map_tools_blank.png`, `map_tools2_blank.png`.
+- **Headers that nothing includes:** `src/Utils/` `QuadTree.h`, `RTree2.h`, `UTL_interval.h`, `douglas_peuker.h`, and `XCull.h` with `XCull_inline.h`, which only include each other;
+  `src/ObjEdit/` `OE_Globals.h`, `OE_Msgs.h`.
+- **In no target:** `src/DSF/DSFLib_TestGen.cpp`, `src/DSF/dsflib_013005.zip`, `src/ObjEdit/TASKLIST`, `src/WEDResources/` `rfui.rc` and `WED_Info.plist` (`cmake/Info.plist.in` is used),
+  `src/XPTools/` `ObjView.rc` and `XGrinder.rc` with their `.ico` files, so both programs are built without an icon on Windows: perhaps better added to the targets than deleted. `SDK/nedmalloc/`, `xptools.spec`.
+- **Pictures of the manual that no page shows** (`src/WEDDocs/images/`): `New_20/TCE.jpg`, and in `intro/` `interface1-6.jpg`, `scenery_packs_WED20.jpg`, `truck_destination.jpg`, `truck_parking.jpg`.
+
+Not meant: `src/WEDNetwork/` and its `PCSBSocket` (behind `WITHNWLINK`), out-of-scope tools. Decision (2026-09-25): keep `ObjUtils.cpp` in the WED target.
 
 ### Wire up the Texture tab's (WEDTCE) keys, commands and view persistence
 `WED_TextureEditor` has no keys for its tools ('v' and 'e' were planned), no menu commands, and forgets zoom and place when

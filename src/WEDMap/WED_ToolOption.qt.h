@@ -21,7 +21,7 @@ class WED_ToolOption : public QWidget {
 public:
 			WED_ToolOption(QWidget * parent, IPropertyObject * tool, int index);
 	std::function<void(void)>	on_change;		// the user has set a value. The tool has it already. Other options may have changed with it
-	std::function<void(void)>	on_leave;		// Return, Escape, a choice from a list or a click on a check box: the keyboard belongs to the map again
+	std::function<void(void)>	on_leave;		// Return, Escape, a choice from a list or a click on a check box: the keyboard belongs to the map again. Without it, Escape with nothing typed goes on to the parent
 	static bool	IsShown(IPropertyObject * tool, int index);		// false for names that begin with "." and for empty ones
 	bool	Matches(void) const;				// the tool still has this property here, of the same kind. Else make a new option. Also if a sign's code can be read now, or can't any more: then it is a text
 	void	Sync(void);							// shows the tool's value and list. Leaves alone what is being typed

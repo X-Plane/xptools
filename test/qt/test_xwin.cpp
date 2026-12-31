@@ -2,6 +2,7 @@
 // possible, so that Qt's own handling of modal windows, shortcuts and focus is part of the test.
 
 #include "XWinQtTest.h"
+#include "ActiveWindow.h"
 #include "NeedPopups.h"
 #include "XQtApp.qt.h"
 #include "XWin.qt.h"
@@ -38,6 +39,7 @@
 #include <QToolBar>
 #include <QToolButton>
 #include <QToolTip>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <algorithm>
@@ -1771,6 +1773,93 @@ private Q_SLOTS:
 		dock->activateWindow();
 		QTRY_COMPARE(QApplication::activeWindow(), dock);
 		QTRY_COMPARE(QApplication::focusWidget(), list);
+	}
+
+	void escapeInPanel_data()
+	{
+		QTest::addColumn<bool>("floating");
+		QTest::newRow("docked") << false;
+		QTest::newRow("floating") << true;
+	}
+	void escapeInPanel()									// goes back to the content. What it means to a widget in the panel comes first.
+	{
+		QFETCH(bool, floating);
+		PanelWin w;
+		QWidget * box = new QWidget;
+		QTreeWidget * tree = new QTreeWidget;
+		QLineEdit * search = new QLineEdit, * plain = new QLineEdit;
+		search->setClearButtonEnabled(true);
+		QVBoxLayout * column = new QVBoxLayout(box);
+		for (QWidget * one : { static_cast<QWidget *>(search), static_cast<QWidget *>(plain), static_cast<QWidget *>(tree) }) column->addWidget(one);
+		QTreeWidgetItem * item = new QTreeWidgetItem(tree, { "a" });
+		item->setFlags(item->flags() | Qt::ItemIsEditable);
+		tree->setCurrentItem(item);
+		w.AddPanel("tree", "Tree", xwin_panel_right, 200, box);
+		QVERIFY(w.Open());
+		QWidget * content = w.mImpl->content;
+		QDockWidget * dock = w.Dock("tree");
+		dock->setFloating(floating);
+		QVERIFY(QTest::qWaitForWindowExposed(dock));
+		const auto enter = [&](QWidget * to)					// as a click does
+		{
+			to->setFocus();
+			to->activateWindow();
+			return QTest::qWaitFor([&] { return QApplication::focusWidget() == to && IsActiveForAll(to->window()->windowHandle()); });
+		};
+		const auto key = [&](bool repeats = false) { TellTimeOnX11(); qt_handleKeyEvent(box->window()->windowHandle(), QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier, "\x1b", repeats); };
+		const auto is_back = [&] { return QTest::qWaitFor([&] { return QApplication::focusWidget() == content && QApplication::activeWindow() == w.mImpl && IsActiveForAll(w.Window()); }); };
+		w.log.clear();
+
+		QVERIFY(enter(tree));
+		key();
+		QVERIFY(is_back());
+
+		// In the middle of a drag it does nothing: when the focus goes, the drag would end as if the button was up
+		QVERIFY(enter(tree));
+		const QPoint empty = tree->viewport()->mapTo(box->window(), tree->viewport()->rect().center());
+		TellTimeOnX11();
+		QTest::mousePress(box->window()->windowHandle(), Qt::LeftButton, Qt::NoModifier, empty);
+		key();
+		QCOMPARE(QApplication::focusWidget(), tree);
+		QTest::mouseRelease(box->window()->windowHandle(), Qt::LeftButton, Qt::NoModifier, empty);
+		QCOMPARE(QApplication::focusWidget(), tree);
+
+		search->setText("abc");
+		QVERIFY(enter(search));
+		key();
+		QCOMPARE(search->text(), QString());
+		QCOMPARE(QApplication::focusWidget(), search);
+		key(true);												// still held
+		QCOMPARE(QApplication::focusWidget(), search);
+		key();
+		QVERIFY(is_back());
+
+		plain->setText("abc");
+		QVERIFY(enter(plain));
+		key();
+		QVERIFY(is_back());
+		QCOMPARE(plain->text(), QString("abc"));
+
+		// An open editor
+		QVERIFY(enter(tree));
+		tree->editItem(item);
+		QLineEdit * editor = tree->findChild<QLineEdit *>();
+		QVERIFY(editor && editor->hasFocus());
+		editor->setText("typed");
+		key();
+		QCOMPARE(item->text(0), QString("a"));
+		QCOMPARE(QApplication::focusWidget(), tree);
+		key();
+		QVERIFY(is_back());
+		QCOMPARE(item->text(0), QString("a"));
+		QCOMPARE(w.log.filter("key"), QStringList());
+
+		// In the content it is a key as any other, but not while it is held since it was in the panel
+		qt_handleKeyEvent(w.Window(), QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier, "\x1b", true);
+		QCOMPARE(w.log.filter("key"), QStringList());
+		QTest::keyClick(w.Window(), Qt::Key_Escape);
+		QCOMPARE(w.log.filter("key"), QStringList("key #27"));
+		QCOMPARE(QApplication::focusWidget(), content);
 	}
 
 	void tabLeavesTheContent()								// if the XWin has no use for it

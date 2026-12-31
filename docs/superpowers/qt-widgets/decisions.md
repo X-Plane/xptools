@@ -2416,6 +2416,20 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Left to Qt:** a click on ">>" closes the row, also while something is typed in it. The value is written then.
 - **Reverse:** `OptionsBar` in `WED_MapFrame.qt.cpp`, a `QToolBar` instead.
 
+## 378. Escape in a panel is a key that nobody took, not a shortcut (2026-12-31, part 10, task 9)
+
+- **Question:** the plan has a `QShortcut` for each dock. Qt asks for shortcuts before the focused widget sees the key, so each editor, list and popup, also a later one, would have to claim Escape with `ShortcutOverride` first, else its text would be saved or left open.
+- **Choice:** `keyPressEvent` of the dock. Qt itself passes on to it what no widget in the panel has used. Nothing had to change in the editors of the table and the hierarchy.
+- **A search** is a `QLineEdit` with a clear button. It is cleared first; other fields keep their text.
+- **The titles of panels that are behind each other** belong to the window, not to a panel: Escape does nothing there, as before. Tab goes on from them to the map.
+- **Reverse:** `XWinQtDock::keyPressEvent`.
+
+## 379. A held Escape does one thing only (2026-12-31, part 10, task 9)
+
+- **Question:** Escape in a panel gives the keyboard to the map while the key is still down. Its repeats would then reach the map's tool, and drop a shape that is half drawn.
+- **Choice:** the panel and the map ignore repeats of Escape. No tool has a use for them, as the first press already drops all.
+- **Reverse:** the line with `Key_Escape` in `XWinQtImpl::KeyEvent`, and `isAutoRepeat` in `XWinQtDock::keyPressEvent`.
+
 ## 380. What isn't a number in the prefs of a tool counts as before (2026-12-31, part 10, task 7)
 
 - **Question:** numbers of the tools' options are now read with their decimals and unit. What about text that no WED should have written: "45,5", "20 km", "nan", "inf"?
@@ -2438,3 +2452,4 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **On a very slow system** the window can get its size later than the 150 ms that Qt keeps the layout. Wide panels of the user are then narrower, for a new document about as much as they need more than 1280. That isn't stored, so the next document can have them again. Seen only in a test with 10 busy processes.
 - **What the user has changed** is found by comparing: if the layout just before the window gets another size is the one that it was shown with, the one just after it takes its place. So it doesn't matter when the system maximizes the window. On Linux that is after `Show()`, and at first each new document stored what its screen had made of the panels: a library of 600 was 345 after a look at 1366. Not chosen: a time after the opening in which all counts as the system's, as `GUI_Window` has it for the size of the window. It could lose a quick change of the user, or store one of a slow system.
 - **Reverse:** the commit. `SetPanelLayout` would have to come after `Show()` again.
+

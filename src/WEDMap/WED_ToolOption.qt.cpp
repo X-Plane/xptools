@@ -317,7 +317,7 @@ static bool	IsReturn(const QKeyEvent * e)	{ return e->key() == Qt::Key_Return ||
 void	WED_ToolOption::keyPressEvent(QKeyEvent * e)
 {
 	const bool escape = e->matches(QKeySequence::Cancel);
-	if (!escape && !IsReturn(e))
+	if ((!escape && !IsReturn(e)) || (escape && !on_leave && !IsTyped()))		// without on_leave Escape is for the panel that we are in
 	{
 		QWidget::keyPressEvent(e);
 		return;
