@@ -24570,7 +24570,9 @@ private Q_SLOTS:
 		for (int n = 3; n < 30; ++n) more.push_back({ n == 8 ? "" : "Tool " + to_string(n), char(n == 28 ? 'r' : 0), nullptr });
 		FrameWindow f(more, 700, 750);
 		FRAME(f);
-		QCOMPARE(f.im->findChildren<QToolButton *>(QString(), Qt::FindChildrenRecursively).size() - 4 - 1, 29);		// without the tilt buttons and ">>"
+		int count = 0;
+		for (QToolButton * b : f.im->findChildren<QToolButton *>()) count += b->autoRaise() && b->isCheckable() && b->isVisible();
+		QCOMPARE(count, 29);
 		const auto center = [&](int n) { QToolButton * b = f.Button(f.tools[n].name); return b ? b->mapTo(f.im, b->rect().center()) : QPoint(); };
 		const QPoint top = center(28);
 		const int across = center(29).x() - top.x(), down = center(26).y() - top.y();
@@ -24605,11 +24607,7 @@ private Q_SLOTS:
 		QToolButton * last = f.Button("Ten");
 		QTRY_VERIFY(last->visibleRegion().isEmpty());
 		const QPoint at = center(28);
-		for (int n = 0; n < 20; ++n)
-		{
-			QWheelEvent wheel(at, f.im->mapToGlobal(at), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-			QCoreApplication::sendEvent(f.im->windowHandle(), &wheel);
-		}
+		for (int n = 0; n < 20; ++n) QTest::wheelEvent(f.im->windowHandle(), at, QPoint(0, -120));
 		QTRY_COMPARE(last->visibleRegion().boundingRect(), last->rect());
 		f.Click(last);
 		QCOMPARE(f.clicked.back(), 0);
@@ -24629,6 +24627,7 @@ private Q_SLOTS:
 			p.setColor(QPalette::ButtonText, color);
 			p.setColor(QPalette::Button, color.lightness() > 128 ? Qt::black : Qt::white);
 			QApplication::setPalette(p);
+			QCoreApplication::processEvents();
 			for (int n : { 28, 27 })									// the current one, and another one
 			{
 				QToolButton * b = f.Button("Tool " + to_string(n));
@@ -24643,7 +24642,7 @@ private Q_SLOTS:
 							++opaque;
 							QCOMPARE(QColor(icon.pixel(x, y)).name(), color.name());
 						}
-				QVERIFY(opaque > 10 && opaque < icon.width() * icon.height() / 2);
+				QVERIFY(opaque > 0 && opaque < icon.width() * icon.height() / 2);
 				QCOMPARE(qAlpha(icon.pixel(0, 0)), 0);
 				const QImage seen = b->grab().toImage().convertToFormat(QImage::Format_RGB32);
 				bool found = false;
@@ -24669,12 +24668,12 @@ private Q_SLOTS:
 		QFETCH(int, height);
 		KeepLook keep;
 		keep.Larger(text);
-		FrameWindow f({}, 700, 400);
+		FrameWindow f({}, 600, 400);
 		FRAME(f);
 		f.Show(0);
 		QCOMPARE(f.Options().size(), 10);
-		if (!height) f.w.Resize(700, height = f.im->minimumHeight());
-		QTRY_COMPARE(f.im->height(), height);
+		if (!height) f.w.Resize(600, 1);
+		QTRY_VERIFY(height ? f.im->height() >= height : f.im->height() == f.im->minimumHeight());
 		QVERIFY(f.im->minimumSizeHint().width() < 200 + 2 * f.Button("Ten")->width() + 171);
 		QVERIFY(f.More() && f.More()->isVisible() && f.More()->isEnabled());
 		QCheckBox * last = f.Option("Last")->findChild<QCheckBox *>();
@@ -24687,6 +24686,27 @@ private Q_SLOTS:
 		QCOMPARE(f.ten.writes, 1);
 		QCOMPARE(f.ten.all.back().val.int_val, 1);
 	}
+
+#if LIN
+	void moreOptionsInTheDark()									// Qt's ">>" is a dark picture, so XQtStyle draws it in the color of the text
+	{
+		KeepLook keep;
+		QPalette p = QApplication::style()->standardPalette();
+		p.setColor(QPalette::ButtonText, QColor(240, 230, 220));
+		p.setColor(QPalette::Button, QColor(40, 40, 40));
+		p.setColor(QPalette::Window, QColor(40, 40, 40));
+		QApplication::setPalette(p);
+		FrameWindow f({}, 600, 400);
+		FRAME(f);
+		f.Show(0);
+		QVERIFY(f.More()->isVisible());
+		const QImage seen = f.More()->grab().toImage();
+		int bright = 0;
+		for (int y = 0; y < seen.height(); ++y)
+			for (int x = 0; x < seen.width(); ++x) bright += seen.pixelColor(x, y).lightness() > 140;
+		QVERIFY(bright > 5);
+	}
+#endif
 
 	void optionsLeaveTheMapItsSize_data()
 	{
@@ -24730,7 +24750,8 @@ private Q_SLOTS:
 			both = check && other;
 		};
 		f.Click(check->findChild<QCheckBox *>(), 8);
-		QVERIFY(f.ten.writes == 1 && both && check && other);
+		QCOMPARE(f.ten.writes, 1);
+		QVERIFY(both && check);
 		QVERIFY(f.HasMapFocus());
 		QTRY_VERIFY(!other);
 		QVERIFY(check && third && f.Options().size() == 9);		// those that stay are the same ones

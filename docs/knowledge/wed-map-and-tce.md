@@ -169,6 +169,21 @@ A label and a control for one property of a tool: a check box, a list, a field f
 - **Room:** a list wants up to 12 letters and can shrink to 5, a number has 7 digits, a text 20 letters, "Resource" and "Object" up to 60. The button of a set is at most as wide as 24 letters, and Qt puts "..." in the middle of a longer text; the tool tip has all. A sign is shown whole. No option gets wider than that, so there are no gaps in a wide window. In a `QToolBar` they start at the left, and one that grows takes all the room it can use. A stretching widget at the end takes half of that room from it, and a stretch of more than 0 in a `QHBoxLayout` all of it: leave them out if an option grows.
 - Tests: all `option…` in `WEDQtTest`, on tools of the test (`StOptions`).
 
+### Widgets round the map (`WED_MapFrame.*`)
+
+The grid of tool buttons at the left, the bar with the options of the current tool, and four buttons that tilt the view. **WED's window doesn't use it yet**, only the tests do: the map still has `GUI_ToolBar`, `WED_ToolInfoAdapter`'s table and `mTiltButton`. It knows the tools only as a name, a key and an `IPropertyObject`, and tells its owner with `on_tool` and `on_tilt`.
+
+- **Who owns what:** the window owns the widgets, the frame the connections (their context is its `GUI_QtFocus` for the bar) and the options. An option has a plain pointer to its tool, so delete the frame before the tools, the window and the commander. What is typed is lost then: call `EndEdit(true)` before. Grid, bar and tilt buttons can stay longer and do nothing any more. Test: `frameIsLost`.
+- **New options come from a timer of 0 ms** (`Rebuild`), never inside `ShowTool` or `Sync`, as these can run inside a signal of an old option. So right after `ShowTool` the bar still has the options of the tool before; what they write goes to that one. An option that still matches stays as it is, with the keyboard and what is typed. Of one that goes, the typed value is written first, and the map gets the keyboard if it had it.
+- **`ShowTool` writes what is typed into the old tool at once.** Whoever sets a property itself has to call `EndEdit(true)` before, and `Sync` after it.
+- **A tool's `SetNthProperty` may run no event loop:** the timer could then delete the option that is just writing. No tool does so today.
+- **The least height of the window** is worked out once, in `XWin::AddTopBar`. So the bar has its height before that, from `Strut`: a widget without width, as high as a combo box, the highest of the options. It also keeps the map's size the same with each tool. If the system's text gets larger later the bar grows, but the least height doesn't: `XWin::SetMinContentSize`, called again, would work it out anew.
+- **`ToolIcon` paints a tool's picture each time Qt draws the button:** the light parts of a cell of `map_tools.png` in the button's `ButtonText`. So there is nothing to renew for another palette or screen. The first tool is at the bottom left of the picture and of the grid.
+- **All else is Qt's:** the look of the current tool (decision 375), sizes from `PM_ToolBarIconSize` (376), `setArrowType` for the tilt buttons, ">>" for what has no room. No button takes the keyboard, as in a `QToolBar`.
+- **A low window:** the grid is in a `QScrollArea` without scroll bars, and the wheel moves it. That area is a few points wider than two columns, as Qt wants a least width for it.
+- A `QScrollArea` or button only sees a wheel event of a test if it is as from the system: `QTest::wheelEvent`, not `sendEvent`, which Qt doesn't pass on to the parents.
+- Tests: `toolGrid`, `toolIcons`, `narrowOptions`, `moreOptionsInTheDark`, `optionsLeaveTheMapItsSize`, `optionsRebuildLater`, `typedOptions`, `frameIsLost`, `tiltButtons`.
+
 ## Recipe: add a map tool
 
 The steps below were checked against the current code but have not been built.

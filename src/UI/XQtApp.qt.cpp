@@ -116,7 +116,7 @@ public:
 		if (box && box->frame && !(box->state & State_HasFocus))	DrawFrame(box, painter, box->rect.adjusted(0, 1, 0, -1), 2);
 	}
 
-	// Fusion cuts a text off where the room ends. So give it one that fits.
+	// Fusion cuts a text off where the room ends. So give it one that fits. And the ">>" of a tool bar is a dark picture, hard to see in dark mode.
 	void	drawControl(ControlElement element, const QStyleOption * option, QPainter * painter, const QWidget * widget) const override
 	{
 		const QStyleOptionComboBox * box = element == CE_ComboBoxLabel ? qstyleoption_cast<const QStyleOptionComboBox *>(option) : nullptr;
@@ -127,6 +127,21 @@ public:
 			if (!box->currentIcon.isNull())	room -= box->iconSize.width() + 4;
 			cut.currentText = box->fontMetrics.elidedText(box->currentText, Qt::ElideRight, qMax(room, 0));
 			QProxyStyle::drawControl(element, &cut, painter, widget);
+			return;
+		}
+		const QStyleOptionToolButton * button = element == CE_ToolButtonLabel ? qstyleoption_cast<const QStyleOptionToolButton *>(option) : nullptr;
+		if (button && widget && widget->objectName() == "qt_toolbar_ext_button")
+		{
+			QPixmap arrows = button->icon.pixmap(button->iconSize, painter->device()->devicePixelRatio());
+			if (!arrows.isNull())
+			{
+				QPainter tint(&arrows);
+				tint.setCompositionMode(QPainter::CompositionMode_SourceIn);		// keeps the shape
+				tint.fillRect(arrows.rect(), button->palette.color(QPalette::ButtonText));
+			}
+			QStyleOptionToolButton tinted(*button);
+			tinted.icon = arrows;
+			QProxyStyle::drawControl(element, &tinted, painter, widget);
 			return;
 		}
 		QProxyStyle::drawControl(element, option, painter, widget);

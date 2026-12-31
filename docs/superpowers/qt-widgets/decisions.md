@@ -2324,3 +2324,15 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the option, or a row of a tool bar with it, can be hidden while the popup is open, for example when another tool is chosen. The popup closes then. What about the ticks?
 - **Choice:** they are written, from the event loop, as Qt saves a text field that is hidden. If the option is deleted right away, or disabled, nothing is written.
 - **Reverse:** `EndTyping(false)` in `WED_ToolOption::hideEvent`.
+
+## 375. The current tool looks like any pressed button (2026-12-31, part 10, task 5)
+
+- **Question:** the plan has the current tool's icon in `HighlightedText` on `Highlight`. Qt's own pressed button has a frame and a slightly darker or lighter ground. Is that enough?
+- **Choice:** Qt's. In light and dark it can be told from the others, as the buttons of the panels at the edge of the window can. It is less striking than the blue of the old tool bar.
+- **Reverse:** in `WED_MapFrame`'s constructor, a style of its own for the buttons that fills a checked one, and `HighlightedText` in `ToolIcon` for `QIcon::On`.
+
+## 376. The tools' icons have the size of the icons in a tool bar, whatever the size of the text (2026-12-31, part 10, task 5)
+
+- **Question:** the plan lets them grow with the font, from 24 to 36 points, and the arrows of the tilt buttons too.
+- **Choice:** `PM_ToolBarIconSize`, 24 points here, and Qt's arrows. With text twice as large they are small beside it, but as easy to read as before, and more tools fit into a low window.
+- **Reverse:** `setIconSize` in `WED_MapFrame`'s constructor, and an event filter for `FontChange`.
