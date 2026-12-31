@@ -450,7 +450,7 @@ void	WED_DoSetCurrentAirport(IResolver * inResolver)
 
 	string apt_name;
 	want_sel->GetName(apt_name);
-	string cmd = string("Make ") + apt_name + string("current");
+	string cmd = string("Make ") + apt_name + string(" current");
 
 	want_sel->StartCommand(cmd.c_str());
 

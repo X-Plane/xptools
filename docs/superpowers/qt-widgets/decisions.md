@@ -2399,6 +2399,8 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 
 ## 375. The current tool looks like any pressed button (2026-12-31, part 10, task 5)
 
+**Replaced by 401:** its picture is marked too.
+
 - **Question:** the plan has the current tool's icon in `HighlightedText` on `Highlight`. Qt's own pressed button has a frame and a slightly darker or lighter ground. Is that enough?
 - **Choice:** Qt's. In light and dark it can be told from the others, as the buttons of the panels at the edge of the window can. It is less striking than the blue of the old tool bar.
 - **Reverse:** in `WED_MapFrame`'s constructor, a style of its own for the buttons that fills a checked one, and `HighlightedText` in `ToolIcon` for `QIcon::On`.
@@ -2550,3 +2552,11 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Question:** it is the last other window with `GUI_Pane`s. Should it become a widget too?
 - **Choice:** not now. It has no controls, so a user would see no difference. It shares `GUI_Window` with the map, whose rules for the mouse and for commands during a drag the tools need. It is for the plan of a new 3D view.
 - **Reverse:** nothing to take back.
+
+## 401. The current tool's picture is drawn in the colors of a selection (2026-12-31, hands-on check on the Mac)
+
+- **Question:** the Mac's style draws a checked button like any other while its window isn't active. With the library in a window of its own, a click there left no sign of which tool is the current one. This replaces 375.
+- **Choice:** the icon engine fills the picture's square with `Highlight` and draws in `HighlightedText`, on all systems. The frame round it is still the style's button, 5 points wide on the Mac: a gray rim in the active window, the color of all buttons in an inactive one.
+- **The active colors, always.** The Mac's inactive `Highlight` has a contrast of only 1.1 (dark) and 1.2 to 1.3 (light) to the button beside it. The active one has 1.3 and 1.4 to 1.5, and is blue among gray. The window's title shows already whether it is active.
+- **Not chosen:** a style sheet or a button that draws itself, to fill the whole button.
+- **Reverse:** the commit. In `ToolIcon::pixmap` only `ButtonText` is left then.

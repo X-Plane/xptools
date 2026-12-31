@@ -3605,10 +3605,25 @@ class RunningWEDTests : public QObject {
 		const QWidget * control = ControlOf(doc, name);
 		return control && control->isVisible() ? control->mapTo(ImplOf(doc.w), control->rect().center()) : QPoint();
 	}
+	// As a user would, if it is behind ">>" in a narrow window or on a small screen
+	void	ShowOption(const Doc& doc, const string& name)
+	{
+		const QToolButton * more = ImplOf(doc.w)->findChild<QToolBar *>("tool_options")->findChild<QToolButton *>("qt_toolbar_ext_button");
+		const auto seen = [&] { return !FindOption(doc, name).isNull(); };
+		if (QTest::qWaitFor(seen, 1000)) return;
+		QTRY_VERIFY(seen() || more->isVisible());
+		if (seen()) return;
+		const int room = ImplOf(doc.w)->width(), all = ImplOf(doc.w)->findChild<QToolBar *>("tool_options")->sizeHint().width();
+		QVERIFY2(room < all && room < 1400, qPrintable(QString("\"%1\" is behind \">>\", but the window is %2 wide and the options %3").arg(QString::fromStdString(name)).arg(room).arg(all)));
+		ClickOn(doc, more);
+		QTRY_VERIFY(seen());
+		QTest::qWait(400);										// it rolls out
+	}
 	// With the keyboard in a field of the current tool, and all of its text selected
 	void	EditOption(const Doc& doc, const string& name)
 	{
-		QTRY_VERIFY(!FindOption(doc, name).isNull());
+		ShowOption(doc, name);
+		if (QTest::currentTestFailed()) return;
 		Click(doc, FindOption(doc, name));
 		doc.Key(Qt::Key_A, Qt::ControlModifier);
 	}
@@ -24670,6 +24685,15 @@ private:
 		}
 		void	Larger(double times)			{ QFont f(font); f.setPointSizeF(f.pointSizeF() * times); QApplication::setFont(f); }
 	};
+	static double	Contrast(const QColor& a, const QColor& b)		// 1 to 21, as in WCAG. Pictures and signs should have 3.
+	{
+		const auto light = [](const QColor& c)
+		{
+			const auto linear = [](double v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); };
+			return 0.2126 * linear(c.redF()) + 0.7152 * linear(c.greenF()) + 0.0722 * linear(c.blueF());
+		};
+		return (max(light(a), light(b)) + 0.05) / (min(light(a), light(b)) + 0.05);
+	}
 
 private Q_SLOTS:
 	#define FRAME(f)																										\
@@ -24737,32 +24761,85 @@ private Q_SLOTS:
 		{
 			QPalette p = QApplication::palette();
 			p.setColor(QPalette::ButtonText, color);
+			const QColor marked(color.blue(), color.red(), color.green()), ground(200, 30, 90);
+			p.setColor(QPalette::HighlightedText, marked);
+			p.setColor(QPalette::Highlight, ground);
 			p.setColor(QPalette::Button, color.lightness() > 128 ? Qt::black : Qt::white);
 			QApplication::setPalette(p);
 			QCoreApplication::processEvents();
 			for (int n : { 28, 27 })									// the current one, and another one
 			{
 				QToolButton * b = f.Button("Tool " + to_string(n));
+				const QColor pen = b->isChecked() ? marked : color;
 				const double scale = b->devicePixelRatioF();
 				const QImage icon = b->icon().pixmap(b->iconSize(), scale, QIcon::Normal, b->isChecked() ? QIcon::On : QIcon::Off).toImage().convertToFormat(QImage::Format_ARGB32);
 				QCOMPARE(icon.size(), (QSizeF(b->iconSize()) * scale).toSize());
-				int opaque = 0;
+				int drawn = 0;
 				for (int y = 0; y < icon.height(); ++y)
 					for (int x = 0; x < icon.width(); ++x)
-						if (qAlpha(icon.pixel(x, y)) == 255)
-						{
-							++opaque;
-							QCOMPARE(QColor(icon.pixel(x, y)).name(), color.name());
-						}
-				QVERIFY(opaque > 0 && opaque < icon.width() * icon.height() / 2);
-				QCOMPARE(qAlpha(icon.pixel(0, 0)), 0);
+					{
+						drawn += icon.pixel(x, y) == pen.rgb();
+						QVERIFY(b->isChecked() || qAlpha(icon.pixel(x, y)) < 255 || icon.pixel(x, y) == pen.rgb());
+					}
+				QVERIFY(drawn > 0 && drawn < icon.width() * icon.height() / 2);
+				QCOMPARE(icon.pixel(0, 0), b->isChecked() ? ground.rgb() : 0u);
 				const QImage seen = b->grab().toImage().convertToFormat(QImage::Format_RGB32);
 				bool found = false;
 				for (int y = 0; y < seen.height(); ++y)
-					for (int x = 0; x < seen.width(); ++x) found |= QColor(seen.pixel(x, y)).name() == color.name();
+					for (int x = 0; x < seen.width(); ++x) found |= QColor(seen.pixel(x, y)).name() == pen.name();
 				QVERIFY(found);
 			}
 		}
+	}
+
+	void currentToolStandsOut_data()
+	{
+		QTest::addColumn<bool>("dark");
+		QTest::newRow("light") << false;
+		QTest::newRow("dark") << true;
+	}
+	void currentToolStandsOut()									// also while another window is active, as a panel's own one: the Mac's style draws a checked button like any other then
+	{
+		QFETCH(bool, dark);
+		KeepLook keep;
+		const QColor ground = dark ? QColor(50, 50, 50) : QColor(240, 240, 240), text = dark ? Qt::white : Qt::black, faint = dark ? QColor(70, 70, 70) : QColor(220, 220, 220);
+		QPalette p;
+		for (QPalette::ColorRole role : { QPalette::Window, QPalette::Button }) p.setColor(role, ground);
+		for (QPalette::ColorRole role : { QPalette::WindowText, QPalette::ButtonText }) p.setColor(role, text);
+		p.setColor(QPalette::Highlight, QColor(90, 150, 255));
+		p.setColor(QPalette::HighlightedText, QColor(250, 240, 230));
+		p.setColor(QPalette::Inactive, QPalette::Highlight, faint);		// as on the Mac
+		p.setColor(QPalette::Inactive, QPalette::HighlightedText, text);
+		QApplication::setPalette(p);
+		FrameWindow f({ { "Next", 0, nullptr } });
+		FRAME(f);
+		f.Show(2);
+		const auto looks = [&](const char * name)				// what is behind the picture, and all colors in it
+		{
+			QToolButton * b = f.Button(name);
+			const QImage seen = b->grab().toImage().convertToFormat(QImage::Format_RGB32);
+			QRect icon(QPoint(), b->iconSize());
+			icon.moveCenter(b->rect().center());
+			icon.adjust(2, 2, -2, -2);
+			const double scale = seen.devicePixelRatio();
+			set<QRgb> colors;
+			for (int y = icon.top() * scale; y < icon.bottom() * scale; ++y)
+				for (int x = icon.left() * scale; x < icon.right() * scale; ++x) colors.insert(seen.pixel(x, y));
+			return pair(QColor(seen.pixel(QPointF(icon.topLeft() * scale).toPoint())), colors);
+		};
+		const auto check = [&]
+		{
+			const auto [current, colors] = looks("Plain");
+			const auto [other, others] = looks("Next");
+			QVERIFY2(Contrast(current, other) > 1.5, qPrintable(current.name() + " " + other.name()));
+			QVERIFY(colors.count(QColor(250, 240, 230).rgb()) && !others.count(QColor(250, 240, 230).rgb()));
+		};
+		check();
+		QWidget panel;
+		panel.show();
+		QTRY_VERIFY(HasFocus(&panel) || AskForFocus(&panel));
+		QTRY_VERIFY(!f.im->isActiveWindow());
+		check();
 	}
 
 	void narrowOptions_data()
@@ -24944,6 +25021,58 @@ private Q_SLOTS:
 		other.close();
 		QTRY_VERIFY(HasFocus(f.im) || AskForFocus(f.im));
 		QTRY_VERIFY(!field->isVisible());
+	}
+
+	void moreClosesAfterAList()									// also if Qt never heard that the mouse left the bar: the Mac doesn't always say so when a list opens under it
+	{
+		NEED_POPUPS();
+		FrameWindow f({}, 600, 400);
+		FRAME(f);
+		f.Show(0);
+		QComboBox * box = f.Option("Shoulder")->findChild<QComboBox *>();
+		QTRY_VERIFY(f.More()->isVisible());
+		for (const QWidget * to : { static_cast<QWidget *>(f.im->content), static_cast<QWidget *>(f.More()) }) QTest::mouseMove(f.im->windowHandle(), to->mapTo(f.im, to->rect().center()));
+		f.Click(f.More());
+		QTRY_VERIFY(box->isVisible());
+		QTest::qWait(400);										// it rolls out
+		if (f.Bar()->rect().contains(f.Bar()->mapFromGlobal(QCursor::pos()))) QSKIP("NOT TESTED: for Qt the mouse is over the bar");
+		QVERIFY(f.Bar()->underMouse());
+		{
+			KeepPopup keep;
+			f.Click(box);
+			QVERIFY(PopupStays([] { return QApplication::activePopupWidget(); }));
+			QVERIFY(box->isVisible());
+		}
+		box->hidePopup();
+		QTRY_VERIFY(!QApplication::activePopupWidget());
+		QTRY_VERIFY(!box->isVisible());
+	}
+
+	void optionsComeWhileMoreCloses()							// another tool is chosen while something is typed in the second row, which closes then
+	{
+		FrameWindow f({}, 600, 400);
+		FRAME(f);
+		const int behind = f.ten.Add(prop_Int, "Behind");
+		f.ten.all[behind].val.int_val = 0;
+		f.Show(0);
+		QLineEdit * field = f.Option("Behind")->findChild<QLineEdit *>();
+		if (field->isVisible()) QSKIP("NOT TESTED: the bar has room for all options here");
+		QTRY_VERIFY(f.More()->isVisible());
+		const auto move = [&](QWidget * to) { QTest::mouseMove(f.im->windowHandle(), to->mapTo(f.im, to->rect().center())); };
+		move(f.More());
+		f.Click(f.More());
+		QTRY_VERIFY(field->isVisible());
+		QTest::qWait(400);										// it rolls out
+		move(field);
+		f.Click(field);
+		QTRY_VERIFY(field->hasFocus());
+		field->selectAll();
+		QTest::keyClick(f.im->windowHandle(), '4');
+		move(f.im->content);
+		f.Show(1);
+		QCOMPARE(f.ten.all[behind].val.int_val, 4);
+		QCOMPARE(f.Options().size(), 1);
+		QTRY_VERIFY(f.Options()[0]->isVisible() && !f.More()->isVisible());
 	}
 
 	void tabThroughOptions()									// in the order that one sees, also if some have come back in the middle
@@ -25193,6 +25322,56 @@ private Q_SLOTS:
 		QVERIFY(f.HasMapFocus() && f.clicked.empty());
 	}
 
+	void tiltArrowsStandOut_data()
+	{
+		QTest::addColumn<bool>("dark");
+		QTest::newRow("light") << false;
+		QTest::newRow("dark") << true;
+	}
+	void tiltArrowsStandOut()									// from their button, whatever the map shows behind it: the Mac's dark buttons are see-through by themselves
+	{
+		QFETCH(bool, dark);
+		struct Asked { ~Asked() { QGuiApplication::styleHints()->unsetColorScheme(); } } asked;
+		QGuiApplication::styleHints()->setColorScheme(dark ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
+		if (APL) QTRY_COMPARE(QApplication::palette().color(QPalette::Window).lightness() < 128, dark);
+		FrameWindow f;
+		FRAME(f);
+		const auto button = [&](Qt::ArrowType arrow)
+		{
+			for (QToolButton * b : f.im->findChildren<QToolButton *>()) if (b->arrowType() == arrow) return b;
+			return static_cast<QToolButton *>(nullptr);
+		};
+		for (const char * map : { "white", "black", "photo" })
+			for (auto [one, other] : { pair(Qt::UpArrow, Qt::DownArrow), pair(Qt::LeftArrow, Qt::RightArrow) })
+			{
+				QImage seen[2];
+				for (int n = 0; n < 2; ++n)
+				{
+					QToolButton * b = button(n ? other : one);
+					QVERIFY(b);
+					seen[n] = QImage(b->size(), QImage::Format_RGB32);
+					for (int y = 0; y < b->height(); ++y)
+						for (int x = 0; x < b->width(); ++x)
+						{
+							const int light = ((x * 7 + y * 13) ^ (x * y / 9)) % 110;
+							seen[n].setPixelColor(x, y, *map == 'p' ? QColor(90 + light, 100 + light, 70 + light / 2) : QColor(map));
+						}
+					b->render(&seen[n], QPoint(), QRegion(), QWidget::DrawChildren);
+				}
+				QCOMPARE(seen[0].size(), seen[1].size());
+				int count[2] = {};								// where they differ, one shows its arrow and the other one its ground
+				double best = 1;
+				for (int y = 0; y < seen[0].height(); ++y)
+					for (int x = 0; x < seen[0].width(); ++x)
+					{
+						const QColor a = seen[0].pixelColor(x, y), b = seen[1].pixelColor(x, y);
+						best = max(best, Contrast(a, b));
+						if (Contrast(a, b) >= 3) ++count[a.lightness() < b.lightness()];
+					}
+				QVERIFY2(min(count[0], count[1]) >= 5, qPrintable(QString("%1: %2 and %3 pixels, contrast %4").arg(map).arg(count[0]).arg(count[1]).arg(best)));
+			}
+	}
+
 private:
 	// The document's window with them. What each option does is tested above, with stand-ins for the tools.
 
@@ -25432,7 +25611,8 @@ private Q_SLOTS:
 
 		// With a popup open
 		ChooseTool(doc, "Taxi Routes");
-		QTRY_VERIFY(!FindOption(doc, "Departure").isNull());
+		ShowOption(doc, "Departure");
+		QVERIFY(!FindOption(doc, "Departure").isNull());
 		{
 			KeepPopup open;
 			ClickOn(doc, ControlOf(doc, "Departure"));
