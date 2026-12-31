@@ -257,7 +257,7 @@ Fix direction: start with `ter_setMSL`, and read an old "1" as "set_MSL". That n
 - Windows, by reading: `FILE_get_file_meta_data` can't tell the size of a file above 2 GB. A damaged one of that size that the user has repaired is kept as `.damaged` once more.
 - If another program holds the backup all the time, each save on Windows waits for it for a second.
 - Tried on Windows only, on NTFS and a share of the same PC: no FAT stick, no real network folder. The code for Mac and Linux was only checked by a compiler with stand-ins for the system's headers.
-  Lost answers of a network folder were only tried with a hook. Access lists (Linux, Mac), `F_FULLFSYNC` and `_DELETE_OK` (Mac) have never run. A folder with the sticky bit has no test, as that needs a second user.
+  Lost answers of a network folder were only tried with a hook. Access lists on the Mac, `F_FULLFSYNC` and `_DELETE_OK` (Mac) have never run. A folder with the sticky bit has no test, as that needs a second user.
 
 See [wed-object-model.md → Persistence](knowledge/wed-object-model.md#persistence-earthwedxml).
 

@@ -1818,8 +1818,9 @@ Decision 210 adds the file that WED may not replace.
 - **Question:** the new file had the folder's usual permissions before. Keep those of `earth.wed.xml`?
 - **Choice** (the first part by the Linux session): yes. Mac and Linux: mode, group, and owner if WED may; if the group can't be kept, it gets no more than everybody. Windows: an access list of the file's own, and the read-only attribute.
 - **Read-only:** WED has always saved over such a file, as only the folder's permissions count for that. Now the file stays read-only. The backup isn't, on Windows, or an older WED couldn't replace it.
-- **Access lists** (added for the Linux session's review): copied on Linux and the Mac too, there with the extended attributes. If the list or the group can't be kept, the group gets no more than everybody.
-  Before, a list with a named user gave that user's rights to the whole group.
+- **Access lists** (added for the Linux session's review): copied on the Mac too, with the extended attributes. If the group can't be kept, it gets no more than everybody.
+  Not on Linux (changed 2026-12-31, as hardly anybody has them and it took 30 lines): there the group gets no more than everybody if the old file has a list, or a named user's rights would go to the whole group.
+  If the folder has a list for new files, that one counts.
 - **Not after "Open backup":** the damaged file can be one without permission to read.
 - **Reverse:** `FILE_copy_permissions` and `FILE_set_read_only` in `WED_Document.cpp`.
 

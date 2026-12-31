@@ -672,29 +672,6 @@ int FILE_copy_file(const char * path, const char * new_path)
 	return err;
 }
 
-#if LIN
-// The list of a file with names of users or groups in it: a version (32 bits), then kind, rights (16 bits each) and number (32) for each entry.
-static vector<uint16_t>	access_list(const char * path)
-{
-	vector<uint16_t> list(1 << 15);									// Linux allows no more
-	const ssize_t size = getxattr(path, "system.posix_acl_access", list.data(), list.size() * 2);
-	list.resize(size > 0 ? size / 2 : 0);
-	return list;
-}
-
-// The file has another group than the one that the list is from. That one gets no more than everybody.
-static void	limit_group(vector<uint16_t>& list)
-{
-	uint16_t * group = NULL, everybody = 0;
-	for (size_t n = 2; n + 4 <= list.size(); n += 4)
-	{
-		if (list[n] == 0x04) group = &list[n + 1];					// ACL_GROUP_OBJ
-		if (list[n] == 0x20) everybody = list[n + 1];				// ACL_OTHER
-	}
-	if (group) *group &= everybody;
-}
-#endif
-
 void FILE_copy_permissions(const char * from, const char * to)
 {
 #if IBM
@@ -722,17 +699,13 @@ void FILE_copy_permissions(const char * from, const char * to)
 	const bool other_group = chown(to, s.st_uid, s.st_gid) != 0 && chown(to, (uid_t) -1, s.st_gid) != 0;
 	if (other_group) mode = less;
 	#if LIN
-	vector<uint16_t> list = access_list(from);
-	if (!list.empty()) mode = less;								// with a list, these bits are the most that any group or named user can have
-	else removexattr(to, "system.posix_acl_access");			// one that the folder gives to new files
+	// An access list isn't copied. With one, the group's bits are the most that anybody named in it can have, not what the group has. The new file can have a list from its folder.
+	auto has_list = [](const char * path) { return getxattr(path, "system.posix_acl_access", NULL, 0) > 0; };
+	if (has_list(from) && !has_list(to)) mode = less;
 	#elif APL
 	copyfile(from, to, NULL, COPYFILE_ACL | COPYFILE_XATTR);	// before chmod, as it has to open the file for writing
 	#endif
-	if (chmod(to, mode) != 0) return;
-	#if LIN
-	if (other_group) limit_group(list);
-	if (!list.empty()) setxattr(to, "system.posix_acl_access", list.data(), list.size() * 2, 0);		// also sets the mode
-	#endif
+	chmod(to, mode);
 #endif
 }
 

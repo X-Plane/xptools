@@ -282,8 +282,8 @@ A file that lacks one of them, or has another name for it, counts as damaged (`W
     and the next opening offers the backup, which is the last good file. If the second one fails and the old file can't be put back either, the alert says where the old and the new one are; both stay.
   - **If the backup can't be renewed,** as another program holds it, the save counts and the older backup stays. The user hears it once (`mToldNoBackup`), until it works again.
   - If another program holds `earth.wed.xml` on Windows, WED tries for a second and then refuses. It never writes over it then. That is another case than a missing right (next but one).
-  - The new file gets the permissions of the old one (`FILE_copy_permissions`), and on Windows its read-only attribute. ACLs go with it, on the Mac extended
-    attributes too, other attributes don't. A symlink becomes a normal file; what it points to stays.
+  - The new file gets the permissions of the old one (`FILE_copy_permissions`), and on Windows its read-only attribute. ACLs go with it on Windows and the Mac, there extended
+    attributes too. On Linux they don't, nor do other attributes. A symlink becomes a normal file; what it points to stays.
   - **A folder in which WED can't make files, or a file that WED may not replace or move** (`FILE_may_replace`, asked before anything is made), if `earth.wed.xml` is writable
     (`WriteOverMainFile`): only here WED writes over the file, without a backup, and
     only if the user says so. "Cancel" is the default, and what the MCP server answers. All goes into a temporary file first, so an error in WED or a full disk for that

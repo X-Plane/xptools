@@ -6994,7 +6994,7 @@ private Q_SLOTS:
 		}
 	}
 
-	void accessListIsKept()									// of earth.wed.xml, over several saves, with a note of another program on the Mac
+	void accessListIsKept()									// of earth.wed.xml, over several saves, with a note of another program. On Linux it isn't, but nobody may get more rights.
 	{
 #if IBM
 		QSKIP("see permissionsAreKept");
@@ -7006,12 +7006,11 @@ private Q_SLOTS:
 		// Another user's number isn't known inside bwrap (SOFTWARE of headless.sh), and is refused there.
 		const uint32_t none = 0xFFFFFFFF, list[] = { 2, 1 | 6 << 16, none, 2 | 6 << 16, getuid(), 4 | 4 << 16, none, 0x10 | 6 << 16, none, 0x20, none };
 		if (setxattr(doc.File().c_str(), "system.posix_acl_access", list, sizeof(list), 0) != 0) QSKIP("no access lists on this disk");
-		auto look = [&]
-		{
-			QByteArray all(1000, 0);
-			const ssize_t size = getxattr(doc.File().c_str(), "system.posix_acl_access", all.data(), all.size());
-			return all.left(size > 0 ? int(size) : 0);
-		};
+		Change(doc);
+		QVERIFY(doc.d->Save() && sAlerts.isEmpty());
+		struct stat s;
+		QCOMPARE(stat(doc.File().c_str(), &s), 0);
+		QCOMPARE(int(s.st_mode & 0777), 0600);					// the list is gone. In the mode it had, the group could write.
 	#else
 		auto run = [&](const char * program, QStringList args)
 		{
@@ -7026,7 +7025,6 @@ private Q_SLOTS:
 			const QByteArray acl = run("/bin/ls", { "-le" });
 			return acl.contains("everyone allow execute") ? "everyone allow execute " + run("/usr/bin/xattr", { "-p", "org.example.note" }) : QByteArray();
 		};
-	#endif
 		const QByteArray before = look();
 		QVERIFY(!before.isEmpty());
 		for (int n = 0; n < 3; ++n)
@@ -7035,6 +7033,7 @@ private Q_SLOTS:
 			QVERIFY(doc.d->Save() && sAlerts.isEmpty());
 			QCOMPARE(look(), before);
 		}
+	#endif
 #endif
 	}
 
