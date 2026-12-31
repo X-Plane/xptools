@@ -1672,7 +1672,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Without a texture** the editor has the window's color and a hint: "Select a draped orthophoto", or "Can't load the texture of ..." with the resource. The old one was an empty grey.
 - **Several orthophotos:** if the texture of the last one is missing, that of another one shows. The old one showed nothing then.
 - **The view fits the texture** when the panel's size changes, until the user zooms or moves it.
-- **The buttons of the tools** are flat, and only the active one has a frame: in dark mode the color of a pressed button hardly shows. If the panel is too narrow, the option of the tool goes below them.
+- **The buttons of the tools** are flat, and only the active one has a frame: in dark mode the color of a pressed button hardly shows. The option of the tool is below them. At first it was only if the panel was too narrow; taken back on 2026-12-31, as that took code of ours (`ArrangeBar`).
 - **As before:** a texture is drawn as a square, and handles outside 0 to 1 lie on its edge. A click on a corner no longer changes anything (169).
 - **Reverse:** `WED_TextureEditor::Canvas`: `event` and `mousePressEvent` for the drag, `Draw` for the ground and the hint; `mFit` in `WED_TCE`.
 
