@@ -65,6 +65,8 @@
 #endif
 #include "WED_SlippyMap.h"
 
+#include <cmath>
+
 #define TOOLICON_ROWS 15
 
 char	kToolKeys[2*TOOLICON_ROWS] = {
@@ -510,6 +512,25 @@ void	WED_MapPane::ReceiveMessage(
 	}
 }
 
+// Lengths have their unit behind them, as another one can be chosen before they are read. Older versions read all numbers with atoi, so only up to the point.
+static string	DoubleToPref(double value, const PropertyInfo_t& inf)
+{
+	const string unit(inf.units, strnlen(inf.units, 6));
+	char buf[320];										// room for any double
+	snprintf(buf, sizeof(buf), "%lf", value);
+	return unit == "ft" || unit == "m" ? buf + (" " + unit) : buf;
+}
+
+static double	PrefToDouble(const string& pref, const PropertyInfo_t& inf)
+{
+	const string unit(inf.units, strnlen(inf.units, 6));
+	char * end;
+	double value = strtod(pref.c_str(), &end);
+	if (unit == "ft" && !strcmp(end, " m"))	value *= MTR_TO_FT;
+	if (unit == "m" && !strcmp(end, " ft"))	value *= FT_TO_MTR;
+	return std::isfinite(value) ? value : 0;			// as atoi, for "nan" and "inf"
+}
+
 void			WED_MapPane::FromPrefs(IDocPrefs * prefs)
 {
 	if ((mWorldMap->IsVisible()  ? 1 : 0) != prefs->ReadIntPref("map/world_map_vis",mWorldMap->IsVisible()  ? 1 : 0)) mWorldMap->ToggleVisible();
@@ -542,6 +563,7 @@ void			WED_MapPane::FromPrefs(IDocPrefs * prefs)
 			PropertyInfo_t	inf;
 			PropertyVal_t	val;
 			mTools[t]->GetNthPropertyInfo(p,inf);
+			if (inf.prop_name == ".") continue;			// hidden, and so are others of this tool
 			string key = "map_";
 			key += mTools[t]->GetToolName();
 			key += "_";
@@ -561,7 +583,7 @@ void			WED_MapPane::FromPrefs(IDocPrefs * prefs)
 					val.int_val = atoi(v.c_str());
 					break;
 				case prop_Double:
-					val.double_val = atoi(v.c_str());
+					val.double_val = PrefToDouble(v, inf);
 					break;
 				case prop_String:
 				case prop_FilePath:
@@ -612,6 +634,7 @@ void			WED_MapPane::ToPrefs(IDocPrefs * prefs)
 			PropertyInfo_t	inf;
 			PropertyVal_t	val;
 			mTools[t]->GetNthPropertyInfo(p,inf);
+			if (inf.prop_name == ".") continue;			// hidden, and so are others of this tool
 			mTools[t]->GetNthProperty(p,val);
 
 			string key = "map_";
@@ -630,8 +653,7 @@ void			WED_MapPane::ToPrefs(IDocPrefs * prefs)
 				v = buf;
 				break;
 			case prop_Double:
-				snprintf(buf,16,"%lf",val.double_val);
-				v = buf;
+				v = DoubleToPref(val.double_val, inf);
 				break;
 			case prop_String:
 			case prop_FilePath:
