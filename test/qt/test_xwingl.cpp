@@ -4,6 +4,7 @@
 #include "XQtApp.qt.h"
 #include "XQtKeys.qt.h"
 #include "XWin.qt.h"
+#include "XWinQtCanvas.qt.h"
 #include "XMenuModel.h"
 #include "GUI_Defs.h"
 #include "GUI_PixelScale.h"
@@ -11,6 +12,7 @@
 #include <QtTest>
 #include <QApplication>
 #include <QDialog>
+#include <QDockWidget>
 #include <QLabel>
 #include <QOffscreenSurface>
 #include <QOpenGLContext>
@@ -18,6 +20,7 @@
 #include <QOpenGLWidget>
 #include <QPointer>
 #include <QProcess>
+#include <QToolBar>
 #include <QWindow>
 #include <stdlib.h>
 #if APL
@@ -558,7 +561,7 @@ private Q_SLOTS:
 		w.GetContentRect(at, window[0], window[1]);
 		QCOMPARE(window[0], width);
 		QCOMPARE(window[1], height);
-		QCOMPARE(QRect(QPoint(at[0], at[1]), QPoint(at[2] - 1, at[3] - 1)), w.mImpl->content->geometry());
+		QCOMPARE(QRect(QPoint(at[0], at[1]), QPoint(at[2] - 1, at[3] - 1)), QRect(w.mImpl->content->mapTo(w.mImpl, QPoint(0, 0)), w.mImpl->content->size()));
 		QVERIFY(at[0] > 100);
 		auto colour = [&](int x, int y)
 		{
@@ -571,7 +574,114 @@ private Q_SLOTS:
 		QCOMPARE(colour(in_red.x(), in_red.y()), QString("#ff0000"));
 	}
 
+	void grabWithTools_data()
+	{
+		QTest::addColumn<int>("style");
+		QTest::newRow("visible") << kStyle;
+		QTest::newRow("hidden") << (int) xwin_style_resizable;		// as a document adds them
+	}
+	void grabWithTools()									// Widgets round the content and over it. All are drawn, and the content as large as it is.
+	{
+		QFETCH(int, style);
+		GLWin w(style);
+		w.on_draw = []
+		{
+			glEnable(GL_SCISSOR_TEST);
+			glScissor(0, 0, 10000, 20);						// a green edge at the bottom
+			glClearColor(0, 1, 0, 1);
+			glClear(GL_COLOR_BUFFER_BIT);
+			glDisable(GL_SCISSOR_TEST);
+		};
+		auto box = [](const char * colour, int width, int height)
+		{
+			QLabel * label = new QLabel;
+			label->setStyleSheet(QString("background: ") + colour);
+			label->setMinimumSize(width, height);
+			return label;
+		};
+		QToolBar * bar = new QToolBar;
+		bar->addWidget(box("#ffff00", 100, 34));
+		QWidget * left = box("#ff0000", 64, 0);
+		w.AddContentTools(left, box("#ff00ff", 60, 60));
+		w.AddTopBar("options", bar);
+		w.AddPanel("a", "A", xwin_panel_left, 120, new QWidget);
+		w.AddPanel("b", "B", xwin_panel_right, 120, new QWidget);
+		w.SetVisible(true);
+		QVERIFY(w.Open());
+		for (int width : { 700, 800 })
+		{
+			w.Resize(width, 300);
+			QVERIFY(w.Quiet() && w.Redraw());
+			int size[2], window[2], at[4];
+			vector<unsigned char> rgba;
+			w.GetContentRect(at, window[0], window[1]);
+			QVERIFY(at[2] - at[0] > 200 && at[2] < width - 120);
+			QCOMPARE(at[0] - left->mapTo(w.mImpl, QPoint(0, 0)).x(), 64);
+			QCOMPARE(w.reshaped.back(), QSize(at[2] - at[0], at[3] - at[1]));
+			QCOMPARE(w.fbo.width, qRound((at[2] - at[0]) * w.GetPixelScale()));
+			QCOMPARE(w.fbo.height, qRound((at[3] - at[1]) * w.GetPixelScale()));
+			w.GrabWindow(size[0], size[1], rgba);
+			QCOMPARE(w.error, GLenum(GL_NO_ERROR));
+			auto colour = [&](int x, int y)
+			{
+				const unsigned char * p = &rgba[((size[1] - 1 - y) * size[0] + x) * 4];
+				return QColor(p[0], p[1], p[2]).name();
+			};
+			QCOMPARE(colour(at[0] + 2, at[1] + 2), QString("#0000ff"));
+			QCOMPARE(colour(at[2] - 3, at[3] - 3), QString("#00ff00"));
+			QCOMPARE(colour(at[0] - 3, at[1] + 2), QString("#ff0000"));
+			QCOMPARE(colour(at[0] - 3, at[3] - 3), QString("#ff0000"));
+			QCOMPARE(colour(at[2] - 3, at[1] + 2), QString("#ff00ff"));
+			QCOMPARE(colour(at[2] - 63, at[1] + 2), QString("#0000ff"));
+			QCOMPARE(colour(at[2] - 3, at[1] + 63), QString("#0000ff"));
+			QCOMPARE(colour(60, at[1] - 10), QString("#ffff00"));
+		}
+	}
+
 	//-------------------------------------------------------------------------------------------------- event loops inside GLDraw
+
+	void noDrawingInLayoutCode()							// Qt draws inside resizeEvent. The drawing of a widget in a panel can run an event loop, for an alert say
+	{
+		struct Canvas : public XWinQtCanvas {
+			bool	in_resize = false;
+			int		resized = 0, inside = 0, draws = 0;
+			QSize	drawn;
+			void	Draw(void) override
+			{
+				if (in_resize) { ++inside; return; }
+				Loop(1);
+				glClearColor(1, 0, 0, 1);
+				glClear(GL_COLOR_BUFFER_BIT);
+				drawn = size();
+				++draws;
+			}
+			void	resizeEvent(QResizeEvent * e) override
+			{
+				in_resize = true;
+				XWinQtCanvas::resizeEvent(e);
+				in_resize = false;
+				resized += isValid() && !e->size().isEmpty();
+			}
+		};
+		GLWin w(kStyle, 500, 400);
+		Canvas * canvas = new Canvas;
+		w.AddPanel("canvas", "Canvas", xwin_panel_left, 150, canvas);
+		w.AddPanel("other", "Other", xwin_panel_left, 150, new QWidget, 0.5);
+		QVERIFY(w.Open());
+		QTRY_VERIFY(canvas->draws > 0);
+		QDockWidget * other = w.mImpl->findChild<QDockWidget *>("other");
+		for (bool shown : { false, true })
+		{
+			QTest::qWait(100);
+			const int height = canvas->height(), draws = canvas->draws;
+			canvas->resized = 0;
+			other->setVisible(shown);
+			QTRY_VERIFY(shown ? canvas->height() < height - 100 : canvas->height() > height + 100);
+			QVERIFY(canvas->resized > 0);
+			QCOMPARE(canvas->inside, 0);
+			QTRY_VERIFY(canvas->draws > draws && canvas->drawn == canvas->size());		// a real frame follows, without anybody asking for it
+		}
+	}
 
 	void nestedLoopInDraw_data()
 	{
