@@ -451,3 +451,4 @@
 2026-12-31 | fix | The alerts about an apt.dat with problems, or one that can't be read, come after the import's command, not inside it → wed-import-export.md, decision 440, punch list
 2026-12-31 | fix | A click on the map that leaves the selection as it was no longer marks the document as changed → wed-map-and-tce.md, decision 441, punch list
 2026-12-31 | fix | No letter is in a menu twice any more, so Alt and a letter always start the command → wed-ui-panes.md, decision 442
+2026-12-31 | fix | An upload that quitting cuts short: WED says that the airport may have arrived → wed-network-and-filecache.md, decision 443

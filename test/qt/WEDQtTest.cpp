@@ -14299,6 +14299,54 @@ private Q_SLOTS:
 #endif
 	}
 
+	void quitDuringUpload()
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		const int airport = WED_GetCurrentAirport(doc.d)->GetID();
+		auto upload = [&](QDialog * dialog)
+		{
+			FillIn(dialog);
+			QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		};
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		const size_t uploads = sGateway->Uploads().size();
+		sGateway->hold = true;
+		auto go_on = qScopeGuard([] { sGateway->hold = false; sWhileTold = nullptr; });
+		upload(dialog);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		doc.d->Save();
+		int open = -1;
+		sWhileTold = [&] { open = WED_StartWindow::CountOpenDocuments(); };
+		QVERIFY(gApplication->CanQuit());									// all of a quit but its end
+		QVERIFY(!dialog && !doc.IsOpen());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains("XTST") && sAlerts[0].contains("may have arrived"), qPrintable(sAlerts[0]));
+		QCOMPARE(open, 0);
+		QVERIFY(gApplication->CanQuit());
+		QCOMPARE(sAlerts.size(), 1);										// only once
+
+		sGateway->hold = false;												// see gatewayExportRemembersUncertainUploads
+		Open(doc);
+		WED_Thing * apt = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(airport));
+		apt->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt);
+		apt->CommitOperation();
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog && Text(dialog).contains("may have arrived"));
+		upload(dialog);
+		QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		delete dialog;
+		QVERIFY(doc.d->TryClose() && gApplication->CanQuit());
+		QCOMPARE(sAlerts.size(), 1);
+#endif
+	}
+
 	void gatewayExportKeepsMetadata()										// the list that was there when WED said so
 	{
 #if HAS_GATEWAY

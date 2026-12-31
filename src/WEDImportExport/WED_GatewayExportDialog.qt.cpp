@@ -27,13 +27,14 @@
 #include <memory>
 
 static QString	sUser, sPassword, sComment;						// of the last upload, until WED ends
-static set<pair<string, int> >	sUncertain;						// airports that may have arrived although WED never got an ID: document and object ID. Until WED ends or an upload succeeds.
+static map<pair<string, int>, QString>	sUncertain;				// airports that may have arrived although WED never got an ID: document and object ID. Until WED ends or an upload succeeds.
+																// The text is the airport's name if the user hasn't been told yet.
 
 // Two pages: the form, and what became of the upload. One press of the button sends the airport once at most, and nothing else does.
 class WED_GatewayExportDialog : public WED_DocDialog {
 public:
 	WED_GatewayExportDialog(QWidget * parent, WED_Document * doc, WED_Airport * apt);
-	~WED_GatewayExportDialog()		{ if (mCurl) sUncertain.insert(mAirport); }		// the document closes during the upload
+	~WED_GatewayExportDialog()		{ if (mCurl) sUncertain[mAirport] = mName; }		// the document closes during the upload
 
 	void	reject(void) override;
 
@@ -54,6 +55,7 @@ private:
 	WED_Airport *	Airport(void);								// null if it is gone
 
 	const pair<string, int>	mAirport;							// as in sUncertain
+	QString				mName;
 	CSVParser::CSVTable	mMetadata { { }, { } };					// no rows until it is there
 	set<int>			mProblems;
 	bool				mBusy = false;							// from the press of the button until the result is known
@@ -96,7 +98,8 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(QWidget * parent, WED_Document 
 	string icao, name;
 	apt->GetICAO(icao);
 	apt->GetName(name);
-	QLabel * airport = new QLabel(QString::fromStdString(icao + "  " + name));
+	mName = QString::fromStdString(icao + "  " + name);
+	QLabel * airport = new QLabel(mName);
 	airport->setObjectName("airport");
 	airport->setTextFormat(Qt::PlainText);
 	airport->setWordWrap(true);
@@ -299,7 +302,7 @@ void	WED_GatewayExportDialog::Poll(void)
 	else
 	{
 		LOG_MSG("E/GWExp %s\n", error.c_str());
-		if (uncertain) sUncertain.insert(mAirport);
+		if (uncertain) sUncertain[mAirport].clear();
 		ShowResult(QString::fromStdString(error), true);
 	}
 	if (!mProblems.empty()) SelectProblems();
@@ -333,6 +336,15 @@ void	WED_DoExportToGateway(WED_Document * doc)
 		return;
 	}
 	WED_ShowDialog(sOpen, [=](QWidget * parent) { return new WED_GatewayExportDialog(parent, doc, apt); });
+}
+
+void	WED_TellCutUploads(void)
+{
+	QStringList names;
+	for (auto& u : sUncertain)
+		if (!u.second.isEmpty()) names << std::exchange(u.second, QString());
+	if (!names.isEmpty())
+		DoUserAlert(qUtf8Printable("WED stopped the upload of this airport before the Gateway had answered:\n" + names.join("\n") + "\n\n" + kMayHaveArrived));
 }
 
 #endif /* HAS_GATEWAY */

@@ -2511,3 +2511,11 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   Show Line Markings L, Toggle World Map W.
 - **The Mac** shows no such letters, so nothing changes there.
 - **Reverse:** the `&` in `WED_Menus.cpp`; `menuLettersAreUnique` says which are free.
+
+## 443. Quitting says that a stopped upload may have arrived (2026-12-31, leftovers)
+
+- **Question:** the dialog of an upload blocks WED's windows, but a logout, the Mac's Dock and an agent can still quit WED. The upload then ended without a word, though the Gateway may have the airport.
+- **Choice:** an alert with the airport's name and the sentence of a failed upload, after the documents have closed. It is told once. If the user cancels the quit at another document, it comes all the same, as the upload is gone.
+- **Not covered:** a logout that allows no questions, and a lost display. WED can show nothing then.
+- **Not chosen:** to ask before, or to wait for the answer. Then the ID could still be stored, but it is another dialog in the way of a logout; that is for the maintainer to decide.
+- **Reverse:** `WED_TellCutUploads`.

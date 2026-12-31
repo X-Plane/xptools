@@ -208,7 +208,8 @@ differently by each caller**, so check it when you touch any of these:
 ### Closing the document breaks off its upload
 
 `WED_GatewayExportDialog` can't be closed while it uploads. But it goes with its document, also when WED quits. Its destructor joins the thread of `mCurl`, which blocks (see above), up to 30 s
-while curl connects. The Gateway may have the scenery already then, without WED storing its new ID. `mAnswer`, which the thread writes to, is declared before `mCurl` so that it lives longer.
+while curl connects. The Gateway may have the scenery already then, without WED storing its new ID. `WED_TellCutUploads` tells the user so: in `WED_Application::CanQuit`, when the documents have closed and before WED quits,
+as it can't show anything later. It can't come from the destructor, which runs while the document goes. `mAnswer`, which the thread writes to, is declared before `mCurl` so that it lives longer.
 
 ## TLS / Certificates
 
