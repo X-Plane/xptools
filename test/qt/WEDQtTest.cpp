@@ -25223,6 +25223,33 @@ private Q_SLOTS:
 		QTRY_VERIFY(!box->isVisible());
 	}
 
+	void optionsComeWhileMoreCloses()							// another tool is chosen while something is typed in the second row, which closes then
+	{
+		FrameWindow f({}, 600, 400);
+		FRAME(f);
+		const int behind = f.ten.Add(prop_Int, "Behind");
+		f.ten.all[behind].val.int_val = 0;
+		f.Show(0);
+		QLineEdit * field = f.Option("Behind")->findChild<QLineEdit *>();
+		if (field->isVisible()) QSKIP("NOT TESTED: the bar has room for all options here");
+		QTRY_VERIFY(f.More()->isVisible());
+		const auto move = [&](QWidget * to) { QTest::mouseMove(f.im->windowHandle(), to->mapTo(f.im, to->rect().center())); };
+		move(f.More());
+		f.Click(f.More());
+		QTRY_VERIFY(field->isVisible());
+		QTest::qWait(400);										// it rolls out
+		move(field);
+		f.Click(field);
+		QTRY_VERIFY(field->hasFocus());
+		field->selectAll();
+		QTest::keyClick(f.im->windowHandle(), '4');
+		move(f.im->content);
+		f.Show(1);
+		QCOMPARE(f.ten.all[behind].val.int_val, 4);
+		QCOMPARE(f.Options().size(), 1);
+		QTRY_VERIFY(f.Options()[0]->isVisible() && !f.More()->isVisible());
+	}
+
 	void tabThroughOptions()									// in the order that one sees, also if some have come back in the middle
 	{
 		QStyleHints * hints = QGuiApplication::styleHints();		// on a Mac Tab goes to texts only, unless the user has set it otherwise
