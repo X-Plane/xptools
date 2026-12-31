@@ -391,3 +391,4 @@
 2026-12-30 | update | Tests: a fixed wait can end before `Resized` comes after a panel was closed; a window that a test leaves behind fails only that test → gui-framework.md
 2026-12-31 | fix | A panel that is docked into tabs by a double click or its button comes to the front, as after a drop → gui-framework.md, decision 330
 2026-12-31 | fix | A panel dropped into a column where its height doesn't fit shares that of the one next to it, instead of Qt's least height → gui-framework.md, decision 331
+2026-12-31 | fix | Windows: a document stored as maximized with a small size opened as small as its panels need; the frame of the current cell went through the picture of a sign or line in the style of Windows 10 → wed-ui-panes.md, decision 322
