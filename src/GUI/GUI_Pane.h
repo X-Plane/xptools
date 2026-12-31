@@ -42,8 +42,7 @@
 		Layout management for GUI panes is done in two phase: initial setup and incremental modification.
 
 		Initial setup is done manually by client code, whether that means clients calling SetBounds
-		explicitly or specific convenience methods, such as the routine that automatically puts a
-		scrollable pane into a scroller.
+		explicitly or specific convenience methods.
 
 		A pane has four 'sticky' flags, indicating that they should move relative to their parents
 		corresponding walls.

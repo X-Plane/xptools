@@ -23,6 +23,7 @@
 
 #include "WED_Application.h"
 #include "WED_Document.h"
+#include "WED_GatewayExport.h"
 #include "WED_Menus.h"
 #include "WED_StartWindow.h"
 #include "WED_Url.h"
@@ -102,6 +103,10 @@ void	WED_Application::Preferences(void)
 bool	WED_Application::CanQuit(void)
 {
 //	if (ConfirmMessage("Are you sure you want to quit WED", "Quit", "Cancel"))	return true;	return false;
-	return WED_StartWindow::CanQuit() && WED_Document::TryCloseAll();
+	const bool can_quit = WED_StartWindow::CanQuit() && WED_Document::TryCloseAll();
+#if HAS_GATEWAY
+	WED_TellCutUploads();			// not later: once WED quits it can't show anything
+#endif
+	return can_quit;
 }
 

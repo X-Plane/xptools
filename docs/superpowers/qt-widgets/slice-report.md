@@ -19,8 +19,8 @@ Dark: ![dark](slice-dark.png)
 The pictures are from the first slice. They show the preview in an empty column of 200 pixels between the library and the map tools. Since part 7 it is
 under the library, in a panel of its own.
 
-**Parts 7, 5, 6, 8 and 9 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done),
-[part 6](#part-6-dialogs-with-tables-and-forms-done), [part 8](#part-8-the-hierarchy-done), [part 9](#part-9-the-properties-done). What is before these sections describes the first slice, except where it names part 7.
+**Parts 7, 5, 6, 8, 9 and 10 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done),
+[part 6](#part-6-dialogs-with-tables-and-forms-done), [part 8](#part-8-the-hierarchy-done), [part 9](#part-9-the-properties-done), [part 10](#part-10-the-map-frame-done). What is before these sections describes the first slice, except where it names part 7.
 
 ## Results
 
@@ -620,12 +620,94 @@ moderator mode, where a click in the tree changes map and tab together; the syst
 11. Numpad arrows in the sign editor with Num Lock on and off.
 12. A runway renamed in the table by a click on the map or on a check box, with the question answered: nothing is dragged, and the box changes once.
 
+### Part 10: the map frame (done)
+
+| Before | After, light |
+|---|---|
+| ![before](map-frame-before.png) | ![after, light](map-frame-light.png) |
+
+Dark: ![after, dark](map-frame-dark.png)
+
+(A made-up airport in a window of 1366 x 740 without its title. The selected tool is Runway. In the narrower map the same area is drawn smaller, below the size from which the runway shows its lights.)
+
+The map is alone in its OpenGL area. Its tools are a grid of `QToolButton`s at its left, the options of the current tool a `QToolBar` across the window, and four buttons on the map tilt it. WED's own tables, text fields, scrollbars,
+buttons, the text engine OGLE and the cell editors are deleted. Decisions 340, 345, 346, 370 to 380, 390 to 394, 430 to 438. How it works: [wed-map-and-tce.md](../../knowledge/wed-map-and-tce.md#widgets-round-the-map-wed_mapframe),
+[gui-framework.md](../../knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+
+**Results.** Passed / failed / skipped:
+
+| Check | wl | x11 |
+|---|---|---|
+| `WEDQtTest`, all | 2533 / 0 / 28 | 2542 / 0 / 19 |
+| `XWinQtTest` | 683 / 0 / 22 | 692 / 0 / 13 |
+| MCP phases 1, 2, 3 | 21, 63, 12 | not run |
+| Parity with the old program, with the default panels and with all closed | 0 differences in both | not run |
+| `WEDQtTest` with AddressSanitizer and UndefinedBehaviorSanitizer | 2528 / 0 / 33 | 2537 / 0 / 24 |
+
+The sanitizers had one report, on both systems, in a check of damaged DDS files that has nothing to do with this part. It is repaired (5bc40540b), and that test is clean since.
+
+**Lines** in `src/`, without tests: the commits of this part add 1497 and remove 10128. Everything since its first commit, with the last fixes of part 9 and the unused files that went at the same time (5423 lines), adds 1826 and removes 16270.
+
+**By eye,** beside the WED from before the port, with X-Plane's real library and a real airport, on virtual displays: the start window; a new package zoomed out to the world, moved, and close up; an empty document; an airport
+opened, selected, with nothing selected, closed and opened again; two documents; a window of 300 x 200, 1024, 1366, 1750 and 1920; each of the 29 tools with its options; six tools in the middle of a shape; a taxiway, runway, facade and ramp start made with changed options; the library with nothing, an object, a facade and a folder selected;
+each mode of the map; the 3D preview window; lists, sets, the sign editor, tool tips and the second row of the options; the tilt buttons on white, gray and a photo; the wheel over the map, which zooms round the pointer, and back to exactly the same view. Light and dark, at scale 1 and 2, on Wayland, and part of it on X11. No fault of the map frame was found. The pictures were made again after the last repairs (401): but for the current tool and the tilt buttons nothing had changed. One fault was found before this check: the grey beside the world had gone with the old toolbar (0f47b50b4).
+
+**The width of the map,** in pixels:
+
+| Window | Old | New |
+|---|---|---|
+| 1920, a new document | 1285 | 998 |
+| 1750, an airport | 1103 | 828 |
+| 1024, an airport | 378 | 200 |
+
+**What users notice:**
+- Tools and options look like the rest of the system, in light and dark. Options are always open: one click on a check box or a list, no cell to open first.
+- There is no scrollbar under the map. It is moved with the right mouse button, on the Mac also with Ctrl or two fingers.
+- Escape in a panel goes back to the map, so that letters pick tools again. In a search field with text it first clears the text.
+- Several choices are a list of check boxes, instead of a menu that closes after each.
+- In a narrow window the last options are behind ">>".
+- Heading, spacing and other numbers of a tool keep their decimals across sessions, and lengths stay right if feet or metres were chosen in between.
+- The layout of the panels is reset once.
+
+**Worse than before the port,** the most noticeable first:
+1. The map is narrower: 998 pixels instead of 1285 in a window of 1920, and about half of the old width in one of 1024, until a panel is closed or made smaller.
+2. The blue mark of the current tool is smaller than before: as large as its picture, not as the button.
+3. A letter picks a tool only while the map has the keyboard; after a click in a panel it needs Escape or a click on the map first.
+4. In a window of 1024 the last options of Runway (Appch, TDZL, REIL) and of Taxi Routes (Name, Slop) are behind ">>".
+5. The map has no scrollbar.
+6. The pictures of the tools are smaller.
+7. Departure, Arrival, ILS, Equipment Type and the exclusions are small buttons with "None" on them and no arrow, so it isn't plain that they open a list.
+8. The button for the text of a sign is tiny.
+9. On a white map in light mode only a thin frame sets the tilt buttons apart, where they were gray; their arrows are easy to read. In a narrow map they cover the end of the airport's name; there the scale also runs into the credit of OpenStreetMap.
+10. The panels begin 34 pixels lower, and the rows of the properties are higher, so fewer fit.
+11. In a very low window a tool that was picked by its letter can be out of view.
+12. The user's layout of the panels is reset once.
+13. Agents can't open the lists of the options with the MCP server's mouse; they set options with `set_tool`.
+
+**Other than planned:**
+- The current tool was to look like any pressed button (375). On the Mac that couldn't be seen while its window wasn't active, so it has the colors of a selection now (401). Icons and arrows don't grow with the text (376).
+- Escape is a key that nobody took, not a shortcut for each panel (378), so no editor had to be changed.
+- An option that is typed while a document without changes closes isn't stored (393).
+- Screenshots of the map don't show the tools (390).
+- `Qt::ClickFocus` of the panels stays: without it a click on a panel's title enters no typed option (394).
+- `WED_LibraryPreview` never was an heir of the zoomer, so only three classes changed when it lost its scrollbars.
+
+**For part 11:** what has no user any more, or only tests.
+- `GUI_Pane` and `GUI_Window`: `PopupMenu`, `PopupMenuDynamic`, `TrapFocus`, `TrapNotify`, `IsDragClick`, `GetHelpTip`, `GetCursor` with `gui_Cursor_*`, `DragScroll` and all drag and drop of panes with its timer, `FindByPoint`, `FindByID`, `SetID`, `GetSticky`, `DrawWireFrame`, `IsEnabled`, `SetClearSpecs`. `IsEnabledNow` is used in `GUI_Pane` alone.
+- `XWin`: `TrackPopupCommands`, `TrackPopupModel`, `StartDrag`, `TrackDragClick`, `SetCursorShape`, once those of `GUI_Window` are gone.
+- `GUI_Commander`: `AcceptLoseFocus` and `AcceptFocusChain`, which nobody overrides with anything.
+- Others: `GUI_GetTextFromClipboard`, `GUI_SetTextToClipboard`, `GUI_DrawCentered` with `GUI_PositionRect`, `GUI_GetFontSize`, `GUI_Rescale_S`, `GUI_Rescale_T`, `UTF8_align`, `UTF8_prev`, `WED_MapZoomerNew::PixelToLLv`, and the include folder `src/GUI/mmenu` in `cmake/WED.cmake`, which doesn't exist.
+- The right half of `map_tools.png`, which only the old toolbar used, with `map_tools_blank.png` and `map_tools2_blank.png`.
+- `GUI_Pane` and `GUI_Window` themselves stay, for the map, the texture editor and the 3D preview (438).
+
+**To check on Windows and on a Mac:** the list at the end of [the plan](../plans/2026-12-25-qt-part10-map-frame.md). The Mac's part of it was partly done by hand on 2026-12-31. Still open: a Mac with AMD graphics, where the map stayed blank without a scrollbar in 2019, an old graphics driver on Windows, two screens with different scale, and a screen reader.
+
 ### The other parts
 
-- **10, map frame:** a click is slow in large documents because the map walks all objects three times for each redraw; that is 95 % of its time ([punch list](../../bug-punch-list.md)). Tools as `QAction`s could give the letters back in every panel, except where one types. **From part 9:** the options of the map's tools can use `WED_PropertyDelegate::MakeEditor`. Then `GUI_TextTable`, `GUI_TextField`, `WED_Sign_Editor`, `WED_Line_Selector`, `WED_Road_Selector`, `EndOpenEdits`, `GUI_TextTable::EndAllEdits` and the bridge in `GUI_QtFocus::FocusMoved` go.
 - **11, cleanup:** also the user manual (its chapter "The Editing Tabs" with its pictures, and that Ctrl or Alt gives a value to all selected objects, which it never said; its chapter on the hierarchy pane with figure 5, "click twice" to rename, what is "beneath" the hierarchy, the search with points, and all pictures of the window), and a split of `gui-framework.md`, which has more than 700 lines.
 
 Tasks of their own, outside the parts:
+- **A click is slow in large documents,** because the map walks all objects three times for each redraw; that is 95 % of its time ([punch list](../../bug-punch-list.md)).
 - **The property inspector:** a form for the whole selection instead of a column for each object. `WED_PropertyEdit` and `MakeEditor` know no table, so it can use both.
 - **The pictures of a folder in the preview,** after part 10: the grid, the test which one was clicked, and the names that are cut could all be a `QListView` in icon mode, with thumbnails.
 - **`GetAGP` on damaged files** can crash WED when a document is opened. It is in the [punch list](../../bug-punch-list.md).
@@ -637,15 +719,16 @@ and the action behind a button; reading and checking the stored layout; Restore 
 
 | Still custom | Why | Can go |
 |---|---|---|
-| `GUI_QtFocus::FocusMoved`: Qt's focus and WED's chain of commanders | menus and the options of the map's tools ask that chain | with 10 |
+| `GUI_QtFocus::FocusMoved`: Qt's focus and WED's chain of commanders | menus ask that chain for who takes a command | when the menus have `QAction`s for widgets |
 | `GUI_QtFocus`: Cut, Copy, Paste, Clear, Select All, Undo, Redo for a text field | the Edit menu sends WED's commands | when the Edit menu has `QAction`s for widgets |
 | `AddPanel` gives a panel's title and margin a focus, and `XQt_SetPanelFocus` names the list for it | the arrows work in the list after a click on the title, in a floating panel that becomes active, and when a panel comes to the front | if one accepts that such a click leaves the keyboard where it was |
-| `PanelsChanged`, `BarHeight`, `GetClientSize`, `XQt_WindowAround` | the old panes need the size at once, files need the old numbers | with 10 |
+| `PanelsChanged`, `BarHeight`, `GetClientSize` | the map needs its size before its first zoom, files need the old numbers | when the map is a canvas of its own |
+| `XQt_WindowAround` | the panels keep their window alive with it while the document hears of a change | no |
 | the check for a layout that is cut off in `SetPanelLayout` | Qt accepts it and forgets panels | if Qt fixes it |
 | `XWinQtImpl::ShowWindow` shows floating panels after the window | Qt shows them too early for Wayland. Not on X11, where that took them off the screen (129) | if Qt fixes it |
 | `XWinQtDock::event` | on Wayland a drag runs an event loop inside, and WED allows no commands there. It also lets go of the mouse, which Qt grabs again after the drag | the first if WED no longer needs that rule, the second if Qt fixes it |
 | `XWinQtCanvas`: two more frames after each show; `RestoreFirstLayout` restores twice | a panel that changed its window was black on X11; a closed one got a wrong height | if Qt fixes it |
-| `XWinQtStripButton` | Qt has no turned text on a button. It also ends an edit and moves the focus | the ending with 10 |
+| `XWinQtStripButton` | Qt has no turned text on a button. It also ends an edit and moves the focus | no |
 | `HierarchyView`: when a selection is one step (`Settle`, `mHeld`) | Qt selects at the press and at each move, the document wants one step, and a release can be lost | no |
 | the same: lock and eye are drawn, and one click on them toggles | Qt has no such icons, and a check box can't show "locked by its group" | no |
 | the same: `mOpenTimer`, `dragMoveEvent` | Qt's timer doesn't work on Wayland (114) | if Qt fixes it |
@@ -653,6 +736,8 @@ and the action behind a button; reading and checking the stored layout; Restore 
 | `OldSplit` | older versions read those two prefs | when the maintainer decides so |
 | `WED_EditView`: applies to all, holds back Qt while a question is open, repeats a lost release | Qt saves at Return from the event loop, and WED's writes can ask | no |
 | `WED_PopupEditor`, `WED_SignWidget` | an editor of Qt has the size of its cell; no widget of Qt edits signs | no |
+| `OptionsBar`: the row behind ">>" stays open while the keyboard is in the bar (377), and closes without an animation | Qt closes it when the mouse leaves, and what is typed on would go to the map; on the Mac it can miss that the mouse has left; and options that come during the animation stay hidden | if Qt fixes all three |
+| `ToolIcon` | the only pictures of the tools are light on dark (431) | with new icons |
 | `ChoiceBox`: when a list opens | a box in a table opens only at a second click in Qt | when one accepts that |
 | `LibraryModel` lists a folder when it is opened; one picture for up to four icons | speed; a cell of Qt has one icon | stays |
 | `Rebuild` keeps open folders, selection and position | the model is filled again | stays |
@@ -663,6 +748,8 @@ and the action behind a button; reading and checking the stored layout; Restore 
 |---|---|
 | `XWin::AddPanel(id, title, side, width, widget, height, behind)` | Order: `AddPanel` for all, the window's size, `SetPanelLayout`, show it. Never the layout before the size. `id` is stored: never change it. Raise `XWinQtImpl::layout_version` with each new panel. The height is for a panel below another one. `behind` makes it a tab of the panel with that id, which stays in front. Only left or right. The window owns the widget. Before it, give the content a minimum size (`SetMinContentSize`, as the document window does) |
 | Strip | Comes with `AddPanel`. Order is that of the calls. See 36 for tabs |
+| `XWin::AddTopBar`, `XWin::AddContentTools` | A bar across the window, a widget beside the content and one over its corner. Before `AddPanel`, and the bar is filled before it is added. The rules are in gui-framework.md |
+| `WED_ToolOption` | A label and a control for one property of a tool. Holds a plain pointer to the tool; new ones only from the event loop. The rules are in wed-map-and-tce.md |
 | `XWinQtCanvas` | Base of each new OpenGL widget, with `GUI_GraphState::BeginFrame` first in its `Draw`. `XQt_WheelDelta` for its wheel. The rules are in gui-framework.md |
 | `GUI_QtFocus` | One per panel, parent is the document window, delete it before that. Connect signals with it as context, so they end with WED's side. Only `QLineEdit` gets text commands; extend it for other editors |
 | Click that takes no focus | It ends no edit. `AddPanel` sends a click on the title to the panel's widget; if it is a container, name what takes it with `XQt_SetPanelFocus`, as the library does |

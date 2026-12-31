@@ -55,7 +55,7 @@ public:
 	virtual	bool	Closed(void);
 	virtual	void	PanelButton(void);
 
-	void			EndEdits(bool save);			// in all its panels, before anything else is done with the document: what is typed becomes a command, or is dropped. HandleCommand does it itself.
+	void			EndEdits(bool save);			// in all its panels, before anything else is done with the document: what is typed becomes a command, or is dropped. In an option of a map tool it is always saved, and is no command. HandleCommand does it itself.
 	bool			HasTyped(void) const;			// something that EndEdits(true) would save
 	static void		EndAllEdits(void);				// saves in all documents, also in the options of the map's tools
 

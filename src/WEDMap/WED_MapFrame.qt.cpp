@@ -98,21 +98,25 @@ public:
 				if (!underMouse() || !rect().contains(mapFromGlobal(QCursor::pos()))) QCoreApplication::sendEvent(this, &leave);
 			}, Qt::QueuedConnection);
 		});
+		// Closes it without the animation: Qt doesn't lay out options that come while the row rolls up, not even at the end, so they would stay hidden.
+		// A click on ">>" says this too before Qt closes the row.
+		connect(findChild<QToolButton *>("qt_toolbar_ext_button"), &QToolButton::toggled, this, [this](bool open)
+		{
+			QMainWindow * around = qobject_cast<QMainWindow *>(parentWidget());
+			if (open || !around || !around->isAnimated()) return;
+			around->setAnimated(false);
+			QMetaObject::invokeMethod(this, [this, around]
+			{
+				around->setAnimated(true);
+				layout()->setGeometry(rect());			// else ">>" can stay with nothing behind it
+			}, Qt::QueuedConnection);
+		});
 	}
 protected:
 	bool	event(QEvent * e) override
 	{
-		if (e->type() != QEvent::Leave && e->type() != QEvent::Timer) return QToolBar::event(e);
-		if (isAncestorOf(window()->focusWidget())) return QWidget::event(e);
-		const QToolButton * more = findChild<QToolButton *>("qt_toolbar_ext_button");
-		QMainWindow * around = qobject_cast<QMainWindow *>(parentWidget());
-		if (!more || !more->isChecked() || !around || !around->isAnimated()) return QToolBar::event(e);
-		// Without the animation: Qt doesn't lay out options that come while the row rolls up, not even at the end, so they would stay hidden
-		around->setAnimated(false);
-		const bool done = QToolBar::event(e);
-		around->setAnimated(true);
-		layout()->setGeometry(rect());			// else ">>" can stay with nothing behind it
-		return done;
+		const bool closes = e->type() == QEvent::Leave || e->type() == QEvent::Timer;
+		return closes && isAncestorOf(window()->focusWidget()) ? QWidget::event(e) : QToolBar::event(e);
 	}
 };
 
@@ -137,6 +141,7 @@ struct WED_MapFrame::Widgets {
 
 	QPointer<QToolBar>				bar;			// it and the buttons are gone after XQt_Shutdown
 	QPointer<QButtonGroup>			buttons;
+	QPointer<QScrollArea>			grid;			// they are in it
 	vector<Option>					options;
 	IPropertyObject *				tool = nullptr;	// that they belong to. Not always the current one: new ones are made later
 	std::unique_ptr<GUI_QtFocus>	focus;			// goes with us, and with it the connections
@@ -186,7 +191,7 @@ WED_MapFrame::WED_MapFrame(XWin * window, GUI_Commander * parent, const vector<T
 		if (picked) picked(n);
 		if (alive) mWindow->FocusContent();
 	});
-	QScrollArea * area = new QScrollArea;				// so that the window can be lower than all tools. The wheel moves them, as a scroll bar would need room beside them.
+	QScrollArea * area = mWidgets->grid = new QScrollArea;		// so that the window can be lower than all tools. The wheel moves them, as a scroll bar would need room beside them.
 	area->setFrameShape(QFrame::NoFrame);
 	area->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	area->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -234,7 +239,11 @@ void	WED_MapFrame::ShowTool(int n)
 	if (!mWidgets->bar) return;
 	EndEdit(true);
 	mTool = n;
-	if (QAbstractButton * button = mWidgets->buttons->button(n)) button->setChecked(true);
+	if (QAbstractButton * button = mWidgets->buttons->button(n))
+	{
+		button->setChecked(true);
+		mWidgets->grid->ensureWidgetVisible(button, 0, 0);		// no margin, so that a double click stays on it
+	}
 	Sync();
 }
 
@@ -252,7 +261,7 @@ void	WED_MapFrame::SyncLater(void)
 
 void	WED_MapFrame::EndEdit(bool save)
 {
-	for (const Widgets::Option& o : vector<Widgets::Option>(mWidgets->options)) if (o.widget) o.widget->EndEdit(save);		// a copy: a tool can run an event loop when it gets a value
+	for (const Widgets::Option& o : vector<Widgets::Option>(mWidgets->options)) if (o.widget) o.widget->EndEdit(save);		// a copy, in case a tool runs an event loop when it gets a value, which it may not
 }
 
 bool	WED_MapFrame::HasTypedValue(void) const

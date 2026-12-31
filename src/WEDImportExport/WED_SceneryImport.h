@@ -30,7 +30,8 @@ struct	DSF_LeftOut;
 
 void WED_DoImportScenery(IResolver * resolver);
 
-bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOut& left_out);
+// apt_problem: what to tell the user once the command is closed, also if this returns false
+bool WED_SceneryImport(string scn_path, WED_Thing* wrl, bool limited, DSF_LeftOut& left_out, string& apt_problem);
 
 #if GATEWAY_IMPORT_FEATURES
 void	WED_DoImportExtracts(IResolver * resolver);

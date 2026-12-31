@@ -52,9 +52,11 @@
 #include <QPushButton>
 #include <QRandomGenerator>
 #include <QRadioButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QShortcut>
 #include <QSpinBox>
+#include <QThread>
 #include <QToolBar>
 #include <QToolButton>
 #include <QToolTip>
@@ -217,8 +219,7 @@ struct Picture {
 	QColor at(int x, int y) const { const unsigned char * p = &rgba[(y * w + x) * 4]; return QColor(p[0], p[1], p[2]); }
 };
 
-// The OpenGL area, drawn now. What lies on it is in the picture too: for the map, the tilt buttons at its top right.
-static bool		InCorner(const Picture& p, int x, int y)		{ return x >= p.w - 120 && y >= p.h - 120; }
+// The OpenGL area with the widgets that lie on it, drawn now
 static Picture	GrabContent(XWin * win)
 {
 	Picture all, p;
@@ -721,6 +722,39 @@ private Q_SLOTS:
 		QCoreApplication::sendEvent(qApp, &quit);
 		QCOMPARE(static_cast<TestApp *>(gApplication)->log, QStringList("can quit?"));
 		QVERIFY(!quit.isAccepted());
+	}
+
+	void agentDoubleClicks()					// the clicks of the MCP server don't pass through Qt, so the window has a rule of its own for them
+	{
+		struct Pane : public GUI_Pane {
+			int		MouseDown(int, int, int) override		{ doubles += IsDoubleClickNow(press); return 1; }
+			int		press = 0, doubles = 0;
+		};
+		TestWindow w;
+		Pane pane;
+		QTRY_VERIFY(w.mImpl->ready);
+		pane.SetBounds(0, 0, 400, 300);
+		pane.SetParent(&w);
+		pane.Show();
+		const auto click = [&](int x, int y, int drag = 0)
+		{
+			w.SynthMouse(GUI_Window::synth_down, x, y, 0);
+			if (drag)
+				for (int to : { x + drag, x }) w.SynthMouse(GUI_Window::synth_drag, to, y, 0);
+			w.SynthMouse(GUI_Window::synth_up, x, y, 0);
+		};
+		const auto doubles = [&] { const int n = pane.doubles; pane.doubles = 0; return n; };
+
+		click(150, 150); click(151, 151);
+		QCOMPARE(doubles(), 1);
+		click(151, 151);										// the third one is a first one again
+		QCOMPARE(doubles(), 0);
+		click(250, 150); QTest::qWait(QApplication::doubleClickInterval() + 50); click(250, 150);
+		QCOMPARE(doubles(), 0);
+		click(150, 150); click(150, 160);
+		QCOMPARE(doubles(), 0);
+		click(50, 50, 30); click(50, 50);						// a drag that comes back
+		QCOMPARE(doubles(), 0);
 	}
 
 	void zoomPanesIgnoreHorizontalWheel()
@@ -4291,6 +4325,37 @@ private Q_SLOTS:
 		QVERIFY(doc.w->MenuQuery(gui_SelectNone, name, check));
 		doc.w->MenuPicked(gui_SelectNone);
 		QCOMPARE(WED_GetSelect(doc.d)->GetSelectionCount(), 0);
+	}
+
+	void menuLettersAreUnique()								// Alt+F, P only marks one of two items with a P
+	{
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select("Tower");
+		int seen = 0;
+		QStringList doubles;
+		std::function<void(const QList<QAction *>&, const QString&)> look = [&](const QList<QAction *>& actions, const QString& menu)
+		{
+			map<QChar, QString> letters;
+			for (QAction * a : actions)
+			{
+				const QString text = a->text(), plain = QString(text).remove("&&");		// not QKeySequence::mnemonic, which finds none on the Mac
+				if (const qsizetype at = plain.indexOf('&'); at >= 0 && at + 1 < plain.size())
+				{
+					++seen;
+					QString& first = letters[plain[at + 1].toUpper()];
+					if (!first.isEmpty()) doubles << menu + ": " + first + ", " + text;
+					first = text;
+				}
+				if (!a->menu()) continue;
+				emit a->menu()->aboutToShow();				// gives them their names
+				look(a->menu()->actions(), text);
+				emit a->menu()->aboutToHide();
+			}
+		};
+		look(qobject_cast<QMenuBar *>(ImplOf(doc.w)->menuWidget())->actions(), "bar");
+		QVERIFY(seen > 80);
+		QCOMPARE(doubles, QStringList());
 	}
 
 	void undoFromMenuGoesToFieldFirst()
@@ -8571,6 +8636,58 @@ private Q_SLOTS:
 		QVERIFY(sAlerts.isEmpty() && sQuestions.isEmpty());
 	}
 
+	void aptProblemsAreToldAfterTheImport_data()
+	{
+		QTest::addColumn<bool>("readable");
+		for (const char * from : { "apt.dat", "scenery", "gateway" }) QTest::newRow(from) << true;
+		for (const char * from : { "scenery, no apt.dat", "gateway, no apt.dat" }) QTest::newRow(from) << false;
+	}
+	void aptProblemsAreToldAfterTheImport()								// an alert runs an event loop, and no command may be open then
+	{
+		QFETCH(bool, readable);
+		const QString from = QTest::currentDataTag();
+		if (!HAS_GATEWAY && from.startsWith("gateway")) QSKIP("needs the Gateway");
+		const QByteArray text = readable ? "I\n1100 Version\n\n1 100 0 0 XPRB Problem\n100 45.00 99 0 0.25 0 2 0 09 41.00000000 -071.00000000 0 0 1 0 0 0 27 41.00000000 -070.98000000 0 0 1 0 0 0\n\n99\n" :
+			"Dear reader,\nthis is no apt.dat.\n";
+		QTemporaryDir dir;
+		QDir nav(dir.path());
+		QVERIFY(nav.mkpath("Earth nav data") && nav.cd("Earth nav data"));
+		QFile file(nav.filePath("apt.dat"));
+		QVERIFY(file.open(QIODevice::WriteOnly) && file.write(text) == text.size());
+		file.close();
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; sFolderAnswer.clear(); });
+		Doc doc = NewDoc();
+		const QStringList made = NewSteps(doc, [&]
+		{
+			if (from == "apt.dat")
+			{
+				sFilesAnswer << file.fileName();
+				QPointer<QDialog> dialog = ImportApt(doc);
+				QVERIFY(dialog);
+				ClickRow(dialog, "XPRB");
+				QTest::mouseClick(Button(dialog, "Import"), Qt::LeftButton);
+				QTRY_VERIFY(!dialog);
+			}
+			else if (from.startsWith("scenery"))
+			{
+				sFolderAnswer = dir.path().toStdString();
+				gApplication->MenuPicked(doc.w, wed_ImportScenery);
+			}
+#if HAS_GATEWAY
+			else
+			{
+				string error;
+				QCOMPARE(ImportPacks(doc, { MakePack("XPRB", 95001, FakeGateway::Zip({ { "XPRB.dat", text.toStdString() } })) }, false, error), readable);
+			}
+#endif
+		});
+		QCOMPARE(made.size(), readable ? 1 : 0);
+		QCOMPARE(Airports(doc), readable ? QStringList("XPRB") : QStringList());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains(readable ? "There were problems during the import" : "Unable to read apt.dat"), qPrintable(sAlerts[0]));
+		QCOMPARE(sAlertsInCommand, QStringList());
+	}
+
 	void aptImportKeepsTypedText()										// the new selection makes new rows in the table of properties
 	{
 		QTemporaryDir dir;
@@ -11394,7 +11511,7 @@ private Q_SLOTS:
 		QCOMPARE(outside(), there);
 		QVERIFY(Contents(doc) == own);
 		QCOMPARE(temp.Left(), QStringList());
-		QCOMPARE(sAlerts.size(), how == "no apt.dat" ? 1 : 0);			// from WED_ImportOneAptFile
+		QCOMPARE(sAlerts.size(), how == "no apt.dat" ? 1 : 0);			// from WED_ImportGatewayPacks
 		if (how != "no temporary folder") QVERIFY(ImportPacks(doc, { good }, false, error));
 #endif
 	}
@@ -12895,7 +13012,7 @@ private Q_SLOTS:
 		QVERIFY(Write(dir.filePath("picture"), content));
 		ImageInfo info = { };
 		const int error = LoadBitmapFromAnyFile(dir.filePath("picture").toUtf8(), &info);
-		const long pixels = info.width * info.height;
+		const long pixels = error ? 0 : info.width * info.height;
 		if (!error) DestroyBitmap(&info);
 		QCOMPARE(error == 0, size > 0);
 		if (size) QCOMPARE(int(pixels), size);
@@ -13338,7 +13455,7 @@ private Q_SLOTS:
 		QCOMPARE(CountRequests(pack), loaded + loads);
 		QTest::keyClick(dialog->windowHandle(), Qt::Key_Escape);
 		QTRY_VERIFY(!dialog);
-		QCOMPARE(sAlerts.size(), id == "XGWK" ? 2 : 0);						// from WED_ImportOneAptFile
+		QCOMPARE(sAlerts.size(), id == "XGWK" ? 2 : 0);						// from WED_ImportGatewayPacks
 #endif
 	}
 
@@ -14079,6 +14196,176 @@ private Q_SLOTS:
 		select(dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(first)));
 		QVERIFY(open());
 		QVERIFY(upload(200, "4711"));
+		delete dialog;
+#endif
+	}
+
+	void quitDuringUpload()
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		const int airport = WED_GetCurrentAirport(doc.d)->GetID();
+		auto upload = [&](QDialog * dialog)
+		{
+			FillIn(dialog);
+			QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		};
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		const size_t uploads = sGateway->Uploads().size();
+		sGateway->hold = true;
+		auto go_on = qScopeGuard([] { sGateway->hold = false; sWhileTold = nullptr; });
+		upload(dialog);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		doc.d->Save();
+		int open = -1;
+		sWhileTold = [&] { open = WED_StartWindow::CountOpenDocuments(); };
+		QVERIFY(gApplication->CanQuit());									// all of a quit but its end
+		QVERIFY(!dialog && !doc.IsOpen());
+		QCOMPARE(sAlerts.size(), 1);
+		QVERIFY2(sAlerts[0].contains("XTST") && sAlerts[0].contains("may have arrived"), qPrintable(sAlerts[0]));
+		QCOMPARE(open, 0);
+		QVERIFY(gApplication->CanQuit());
+		QCOMPARE(sAlerts.size(), 1);										// only once
+
+		sGateway->hold = false;												// see gatewayExportRemembersUncertainUploads
+		Open(doc);
+		WED_Thing * apt = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(airport));
+		apt->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt);
+		apt->CommitOperation();
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog && Text(dialog).contains("may have arrived"));
+		upload(dialog);
+		QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		delete dialog;
+		QVERIFY(doc.d->TryClose() && gApplication->CanQuit());
+		QCOMPARE(sAlerts.size(), 1);
+#endif
+	}
+
+	void answerDuringTheQuit_data()
+	{
+		QTest::addColumn<bool>("saving");									// it comes when the document has begun to save, else just before the quit
+		QTest::addColumn<int>("status");
+		QTest::addColumn<QString>("says");									// the alert, or nothing
+		QTest::newRow("before, uploaded") << false << 200 << "";
+		QTest::newRow("before, refused") << false << 401 << "401";
+		QTest::newRow("saving, uploaded") << true << 200 << "4711";
+		QTest::newRow("saving, refused") << true << 401 << "401";
+		QTest::newRow("saving, failed") << true << 500 << "500";
+	}
+	void answerDuringTheQuit()												// and the timer that looks for it hasn't seen it
+	{
+#if HAS_GATEWAY
+		QFETCH(bool, saving);
+		QFETCH(int, status);
+		QFETCH(QString, says);
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		const int airport = WED_GetCurrentAirport(doc.d)->GetID();
+		auto apt = [&] { return dynamic_cast<WED_Airport *>(doc.d->GetArchive()->Fetch(airport)); };
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		const size_t uploads = sGateway->Uploads().size();
+		sGateway->hold = true;
+		sGateway->upload_status = status;
+		auto go_on = qScopeGuard([] { sGateway->hold = false; sGateway->upload_status = 200; gFileStepHook = nullptr; });
+		FillIn(dialog);
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		if (!saving) doc.d->Save();
+		QCOMPARE(doc.d->IsDirty(), saving);
+		auto answer = [] { if (sGateway->hold.exchange(false)) QThread::sleep(1); };		// no event loop, so no timer
+		if (saving) gFileStepHook = [&](const char *, const char *) { answer(); return 0; };
+		else answer();
+		sSavePrompts = 0;
+		sSaveAnswers = { close_Save };
+		QVERIFY(gApplication->CanQuit());
+		gFileStepHook = nullptr;
+		QVERIFY(!sGateway->hold && !dialog && !doc.IsOpen());
+		QCOMPARE(sSavePrompts, int(saving || status == 200));
+		QCOMPARE(sAlerts.size(), says.isEmpty() ? 0 : 1);
+		if (!says.isEmpty())
+		{
+			QVERIFY2(sAlerts[0].contains("XTST") && sAlerts[0].contains(says) && !sAlerts[0].contains("before the Gateway"), qPrintable(sAlerts[0]));
+			QCOMPARE(sAlerts[0].contains("may have arrived"), status == 500);
+		}
+
+		sGateway->upload_status = 200;
+		Open(doc);
+		QCOMPARE(apt()->GetSceneryID() == 4711, !saving && status == 200);
+		apt()->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt());
+		apt()->CommitOperation();
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		QCOMPARE(Text(dialog).contains("may have arrived"), status == 500);
+		if (status == 500)													// see gatewayExportRemembersUncertainUploads
+		{
+			FillIn(dialog);
+			QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+			QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
+		}
+		delete dialog;
+#endif
+	}
+
+	void uncertainUploadIsToldOnce()										// by the form of the next upload, so the next quit says nothing
+	{
+#if HAS_GATEWAY
+		auto target = qScopeGuard([before = gExportTarget] { gExportTarget = before; });
+		ExtraLibrary lib(X_PLANES_LIBRARY);
+		Doc doc = NewDoc();
+		GATEWAY_READY(doc);
+		sConfirmAnswer = 1;
+		const int airport = WED_GetCurrentAirport(doc.d)->GetID();
+		QPointer<QDialog> dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		const size_t uploads = sGateway->Uploads().size();
+		sGateway->hold = true;
+		auto go_on = qScopeGuard([] { sGateway->hold = false; });
+		FillIn(dialog);
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_COMPARE(sGateway->Uploads().size(), uploads + 1);
+		doc.d->Save();
+		QVERIFY(doc.d->TryClose() && !dialog);								// no quit, as an agent does it
+		sGateway->hold = false;
+		Open(doc);
+		WED_Thing * apt = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(airport));
+		apt->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt);
+		apt->CommitOperation();
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog && Text(dialog).contains("may have arrived"));
+		FillIn(dialog);
+		sGateway->upload_status = 401;										// leaves it uncertain
+		auto status = qScopeGuard([] { sGateway->upload_status = 200; });
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_VERIFY2(Result(dialog).contains("401"), qPrintable(Result(dialog)));
+		delete dialog;
+		doc.d->Save();
+		QVERIFY(gApplication->CanQuit());
+		QCOMPARE(sAlerts, QStringList());
+
+		sGateway->upload_status = 200;										// see gatewayExportRemembersUncertainUploads
+		Open(doc);
+		apt = dynamic_cast<WED_Thing *>(doc.d->GetArchive()->Fetch(airport));
+		apt->StartOperation("Select");
+		WED_GetSelect(doc.d)->Select(apt);
+		apt->CommitOperation();
+		dialog = ExportToGateway(doc);
+		QVERIFY(dialog);
+		FillIn(dialog);
+		QTest::mouseClick(dialog->findChild<QPushButton *>("upload"), Qt::LeftButton);
+		QTRY_VERIFY2(Result(dialog).contains("4711"), qPrintable(Result(dialog)));
 		delete dialog;
 #endif
 	}
@@ -24602,6 +24889,31 @@ private Q_SLOTS:
 		QCOMPARE(f.clicked.back(), 0);
 	}
 
+	void chosenToolIsSeen()										// in a low window, also if a key has chosen it
+	{
+		vector<WED_MapFrame::Tool> more;
+		for (int n = 3; n < 30; ++n) more.push_back({ "Tool " + to_string(n), 0, nullptr });
+		FrameWindow f(more, 700, 300);
+		FRAME(f);
+		for (int n : { 28, 0, 29 })
+		{
+			const QToolButton * button = f.Button(f.tools[n].name);
+			if (n != 28) QVERIFY(button->visibleRegion().isEmpty());
+			f.Show(n);
+			QTRY_COMPARE(button->visibleRegion().boundingRect(), button->rect());
+		}
+		QToolButton * cut = f.Button(f.tools[14].name);				// half of it is in view: a double click must not reach another one
+		QScrollArea * grid = nullptr;
+		for (QWidget * w = cut; w && !grid; w = w->parentWidget()) grid = qobject_cast<QScrollArea *>(w);
+		QVERIFY(grid);
+		grid->verticalScrollBar()->setValue(cut->mapTo(grid->widget(), QPoint(0, cut->height() / 2)).y());
+		const QPoint mouse = cut->mapTo(f.im, QPoint(cut->width() / 2, cut->height() - 3));
+		QCOMPARE(f.im->childAt(mouse), cut);
+		f.Show(14);
+		QTRY_COMPARE(cut->visibleRegion().boundingRect(), cut->rect());
+		QCOMPARE(f.im->childAt(mouse), cut);
+	}
+
 	void toolIcons()
 	{
 		KeepLook keep;
@@ -24901,8 +25213,15 @@ private Q_SLOTS:
 		QTRY_VERIFY(!box->isVisible());
 	}
 
+	void optionsComeWhileMoreCloses_data()
+	{
+		QTest::addColumn<bool>("click");
+		QTest::newRow("the mouse is gone") << false;
+		QTest::newRow("a click on >>") << true;
+	}
 	void optionsComeWhileMoreCloses()							// another tool is chosen while something is typed in the second row, which closes then
 	{
+		QFETCH(bool, click);
 		FrameWindow f({}, 600, 400);
 		FRAME(f);
 		const int behind = f.ten.Add(prop_Int, "Behind");
@@ -24921,7 +25240,13 @@ private Q_SLOTS:
 		QTRY_VERIFY(field->hasFocus());
 		field->selectAll();
 		QTest::keyClick(f.im->windowHandle(), '4');
-		move(f.im->content);
+		if (click)
+		{
+			move(f.More());
+			f.Click(f.More());
+			QVERIFY(!f.More()->isChecked());
+		}
+		else move(f.im->content);
 		f.Show(1);
 		QCOMPARE(f.ten.all[behind].val.int_val, 4);
 		QCOMPARE(f.Options().size(), 1);
@@ -25212,7 +25537,7 @@ private Q_SLOTS:
 					b->render(&seen[n], QPoint(), QRegion(), QWidget::DrawChildren);
 				}
 				QCOMPARE(seen[0].size(), seen[1].size());
-				int count[2] = {};								// where they differ, one shows its arrow and the other one its ground
+				int count[2] = {};								// where they differ, one shows its arrow and the other one its ground. The arrows of Fusion are small: 4 pixels
 				double best = 1;
 				for (int y = 0; y < seen[0].height(); ++y)
 					for (int x = 0; x < seen[0].width(); ++x)
@@ -25221,7 +25546,7 @@ private Q_SLOTS:
 						best = max(best, Contrast(a, b));
 						if (Contrast(a, b) >= 3) ++count[a.lightness() < b.lightness()];
 					}
-				QVERIFY2(min(count[0], count[1]) >= 5, qPrintable(QString("%1: %2 and %3 pixels, contrast %4").arg(map).arg(count[0]).arg(count[1]).arg(best)));
+				QVERIFY2(min(count[0], count[1]) >= 3, qPrintable(QString("%1: %2 and %3 pixels, contrast %4").arg(map).arg(count[0]).arg(count[1]).arg(best)));
 			}
 	}
 
@@ -25615,7 +25940,28 @@ private Q_SLOTS:
 		QTest::newRow("airport") << true << false;
 		QTest::newRow("airport, least window") << true << true;
 	}
-	void mapWithoutScroller()								// the first frame isn't blank, and the map fills its area
+	// How much of this picture of the map, without widgets, shows the world where it has to be: of points without the ice at the poles, those in colour. The ground beside the world,
+	// the texts and the lines of the grid are grey or white, so a map without the world has 0. The lines take up to a third of the points if the whole world is in a small window.
+	static double	World(const Doc& doc, const QImage& image)
+	{
+		WED_Map * map = doc.w->GetMapPane()->GetMap();
+		double v[4];
+		map->GetMapVisibleBounds(v[0], v[1], v[2], v[3]);
+		const double l = max(v[0], -180.0), b = max(v[1], -60.0), r = min(v[2], 180.0), t = min(v[3], 60.0), scale = image.devicePixelRatio();
+		int all = 0, seen = 0;
+		for (int x = 1; x < 20; ++x)
+			for (int y = 1; y < 20; ++y)
+			{
+				const Point2 p = map->LLToPixel(Point2(l + (r - l) * x / 20, b + (t - b) * y / 20));
+				const QPoint at(int(p.x() * scale), image.height() - 1 - int(p.y() * scale));
+				if (!image.rect().contains(at)) continue;
+				const QColor c = image.pixelColor(at);
+				++all;
+				seen += max({ c.red(), c.green(), c.blue() }) - min({ c.red(), c.green(), c.blue() }) > 12;
+			}
+		return all ? double(seen) / all : 0;
+	}
+	void mapWithoutScroller()								// the first frame with the map that a user sees shows the world, and the map fills its area
 	{
 		QFETCH(bool, airport);
 		QFETCH(bool, least);
@@ -25626,13 +25972,31 @@ private Q_SLOTS:
 		CloseAll();
 		SetPrefs(file, { { "map/world_map_vis", "1" } });
 		if (least) SetPrefs(file, { { "window/width", "100" }, { "window/height", "100" } });
-		const auto colors = [](const Picture& p) { set<QRgb> all; for (int y = 0; y < p.h; ++y) for (int x = 0; x < p.w; ++x) if (!InCorner(p, x, y)) all.insert(p.at(x, y).rgb()); return int(all.size()); };
 
 		mStart->OpenPackage(doc.name);
 		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, doc.name);
-		QTRY_VERIFY(ImplOf(doc.w)->ready);
-		const Picture first = GrabContent(doc.w);
-		QVERIFY2(colors(first) > 10, QByteArray::number(colors(first)));
+		QOpenGLWidget * canvas = qobject_cast<QOpenGLWidget *>(ImplOf(doc.w)->content);
+		QVERIFY(canvas);
+		const std::chrono::steady_clock::time_point never;
+		QVERIFY(DrawnAt(*doc.w) == never);
+		// Qt has just put this frame on the screen, and it is still in the framebuffer. grabFramebuffer would draw a new one.
+		double first = -1;
+		QObject context;
+		connect(canvas, &QOpenGLWidget::frameSwapped, &context, [&]
+		{
+			if (first >= 0 || DrawnAt(*doc.w) == never) return;			// before the window is ready its frames have only the colour of a window
+			canvas->makeCurrent();
+			const QSize pixels = canvas->size() * canvas->devicePixelRatioF();
+			QImage image(pixels, QImage::Format_RGBA8888);
+			glPixelStorei(GL_PACK_ALIGNMENT, 1);
+			glReadPixels(0, 0, pixels.width(), pixels.height(), GL_RGBA, GL_UNSIGNED_BYTE, image.bits());
+			XQt_MakeSharedCurrent();
+			image = image.flipped(Qt::Vertical);
+			image.setDevicePixelRatio(canvas->devicePixelRatioF());
+			first = World(doc, image);
+		});
+		QTRY_VERIFY(first >= 0);
+		QVERIFY2(first > 0.5, QByteArray::number(first));
 		Front(doc);
 
 		WED_Map * map = doc.w->GetMapPane()->GetMap();
@@ -25661,8 +26025,8 @@ private Q_SLOTS:
 		map->SetBounds(b);
 		doc.w->GetMapPane()->ZoomShowAll();
 		QVERIFY(see());
-		const Picture again = GrabContent(doc.w);
-		QVERIFY2(colors(again) > 10, QByteArray::number(colors(again)));
+		const double again = World(doc, canvas->grabFramebuffer());
+		QVERIFY2(again > 0.5, QByteArray::number(again));
 		if (!least)
 		{
 			doc.w->Resize(900, 600);
@@ -25684,16 +26048,15 @@ private Q_SLOTS:
 		doc.w->GetMapPane()->ZoomShowSel(1.5);
 		doc.w->HandleCommand(gui_SelectNone);
 		doc.w->HandleCommand(wed_Map3D);
-		const auto look = [&] { return GrabContent(doc.w); };
-		const auto same = [](const Picture& a, const Picture& b)		// but for rounding: at a scale of 1.5 one pixel differed by 1. And without the buttons, as one is pressed
+		QOpenGLWidget * canvas = qobject_cast<QOpenGLWidget *>(ImplOf(doc.w)->content);
+		QVERIFY(canvas);
+		const auto look = [&] { return canvas->grabFramebuffer().convertToFormat(QImage::Format_RGBA8888); };		// without the buttons on it
+		const auto same = [](const QImage& a, const QImage& b)		// but for rounding: at a scale of 1.5 one pixel differed by 1
 		{
-			if (a.w != b.w || a.h != b.h) return false;
-			for (size_t n = 0; n < a.rgba.size(); ++n)
-				if (abs(a.rgba[n] - b.rgba[n]) > 2 && !InCorner(a, int(n / 4) % a.w, int(n / 4) / a.w)) return false;
-			return true;
+			return a.size() == b.size() && equal(a.constBits(), a.constBits() + a.sizeInBytes(), b.constBits(), [](int p, int q) { return abs(p - q) <= 2; });
 		};
-		vector<Picture> all({ look() });
-		QVERIFY(all[0].w);
+		vector<QImage> all({ look() });
+		QVERIFY(!all[0].isNull());
 		for (const char * name : { "Tilt up", "Tilt left", "Tilt right", "Tilt down" })
 		{
 			QVERIFY(ToolButton(doc, name));
@@ -29465,6 +29828,43 @@ private Q_SLOTS:
 		QCOMPARE(tool(), string("Runway"));
 	}
 
+	void heldReturnGoesToTheMap_data()
+	{
+		QTest::addColumn<int>("key");
+		QTest::newRow("Return") << int(Qt::Key_Return);
+		QTest::newRow("Enter") << int(Qt::Key_Enter);
+	}
+	void heldReturnGoesToTheMap()							// from an option of the tool, with a shape that isn't finished
+	{
+		QFETCH(int, key);
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		ChooseTool(doc, "Taxiway");
+		if (QTest::currentTestFailed()) return;
+		WED_MapPane * pane = doc.w->GetMapPane();
+		const auto points = [&] { return dynamic_cast<IControlHandles *>(pane->GetNthTool(pane->GetCurrentTool()))->CountControlHandles(0) / 3; };
+		const QPoint c = ContentRect(ImplOf(doc.w)).center();
+		for (QPoint p : { c, c + QPoint(80, 0), c + QPoint(80, 60) }) QTest::mouseClick(doc.Window(), Qt::LeftButton, Qt::NoModifier, p);
+		QCOMPARE(points(), 3);
+		EditOption(doc, "Heading");
+		if (QTest::currentTestFailed()) return;
+		doc.Type("42");
+		const string before = doc.Content();
+		const auto press = [&](bool repeats) { qt_handleKeyEvent(doc.Window(), QEvent::KeyPress, Qt::Key(key), Qt::NoModifier, "\r", repeats); };
+		press(false);
+		QCOMPARE(OptionOf(doc, "Heading").double_val, 42.0);
+		QTRY_VERIFY(ImplOf(doc.w)->content->hasFocus());
+		for (int n = 0; n < 3; ++n) press(true);
+		QCOMPARE(points(), 3);
+		QVERIFY(doc.Content() == before);
+		QTest::keyRelease(doc.Window(), Qt::Key(key));
+		doc.Key(key);
+		QCOMPARE(points(), 0);
+		QVERIFY(doc.Content() != before);
+	}
+
 	void propertyPanelRefills()
 	{
 		Doc doc = NewDoc();
@@ -30116,6 +30516,49 @@ private Q_SLOTS:
 			{"class": "WED_TextureNode", "props": {"point.latitude": 42.02, "point.longitude": -71.02}}]}]}])";
 		return all.replace(all.find("NAME"), 4, name);
 	}
+	void clickWithoutChange_data()
+	{
+		QTest::addColumn<QString>("selected");
+		QTest::addColumn<QString>("clicked");					// at the middle of it; "": where nothing is
+		QTest::addColumn<int>("drag");
+		QTest::addColumn<bool>("changes");
+		QTest::newRow("nothing there, nothing selected") << "" << "" << 0 << false;
+		QTest::newRow("a box round nothing") << "" << "" << 30 << false;
+		QTest::newRow("what is selected already") << "Taxi" << "Taxi" << 0 << false;
+		QTest::newRow("nothing there, something selected") << "Tower" << "" << 0 << true;
+		QTest::newRow("something else") << "Taxi" << "Tower" << 0 << true;
+	}
+	void clickWithoutChange()								// on the map: no step, and closing doesn't ask to save
+	{
+		QFETCH(QString, selected);
+		QFETCH(QString, clicked);
+		QFETCH(int, drag);
+		QFETCH(bool, changes);
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.Select(clicked.isEmpty() ? "Tower" : clicked.toStdString());
+		doc.w->GetMapPane()->ZoomShowSel(2);				// in the middle of the map now
+		doc.w->DispatchHandleCommand(gui_SelectNone);
+		if (!selected.isEmpty()) doc.Select(selected.toStdString());
+		doc.d->Save();
+		QVERIFY(!doc.d->IsDirty());
+		const string before = doc.Content();
+		int b[4];
+		doc.w->GetMapPane()->GetMap()->GetBounds(b);
+		const QPoint at = clicked.isEmpty() ? doc.At(b[0] + (b[2] - b[0]) / 4, b[1] + (b[3] - b[1]) / 4) : doc.At((b[0] + b[2]) / 2, (b[1] + b[3]) / 2);
+		const QStringList made = NewSteps(doc, [&]
+		{
+			QTest::mousePress(doc.Window(), Qt::LeftButton, Qt::NoModifier, at);
+			if (drag) QTest::mouseMove(doc.Window(), at + QPoint(drag, drag));
+			QTest::mouseRelease(doc.Window(), Qt::LeftButton, Qt::NoModifier, at + QPoint(drag, drag));
+		});
+		QCOMPARE(made, changes ? QStringList("Change Selection") : QStringList());
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(doc.d->IsDirty(), changes);
+		QVERIFY(doc.d->TryClose());
+		QCOMPARE(sSavePrompts, int(changes));
+	}
+
 	void propertiesFollowSelection()						// from wherever it comes, and that makes no step of its own
 	{
 		Doc doc = NewDoc();

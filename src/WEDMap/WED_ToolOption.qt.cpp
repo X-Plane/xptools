@@ -222,7 +222,7 @@ void	WED_ToolOption::Save(void)
 	Read(cell);
 	if (!GetNew(cell, val)) return;
 	ClosePopup();											// val has it all
-	QPointer<WED_ToolOption> alive(this);					// this can run an event loop
+	QPointer<WED_ToolOption> alive(this);					// in case the tool runs an event loop, which it may not
 	mBusy = true;
 	mTool->SetNthProperty(mIndex, val);
 	if (!alive) return;

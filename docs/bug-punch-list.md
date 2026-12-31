@@ -160,11 +160,10 @@ See [wed-entities.md](knowledge/wed-entities.md#gis-classes-and-the-child-struct
 leaves it open and the next `StartCommand` asserts.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
 
-### A click on the map marks the document as changed
-A click on the empty map commits "Change Selection" also if nothing was selected before (`drag_Sel` in `WED_HandleToolBase::HandleClickUp`). An empty commit
-is no step for Undo, but `WED_Archive` counts it, so WED asks to save when the document is closed. A click on a handle without a move does the same,
-except with the vertex and the marquee tool of the texture editor. A press that ends before the release aborts since 2026-12-28 (`AbortEdit`).
-Fix, planned for part 10 of the Qt port: abort if the selection is the same as before. With handles: `WED_VertexTool` snaps a point at a click without a move, so decide first whether that stays.
+### A click on a handle of the map marks the document as changed
+A click on a handle without a move commits an empty command (`EndEdit` in `WED_HandleToolBase::HandleClickUp`). That is no step for Undo, but `WED_Archive` counts it, so WED asks to
+save when the document is closed. The vertex and the marquee tool of the texture editor don't do it. A click that leaves the selection as it was aborts since 2026-12-31.
+Fix direction: `CloseEdit` there too. But `WED_VertexTool` snaps a point at a click without a move, so decide first whether that stays.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-and-wed_handletoolbase).
 
 ### `WED_SlippyMap` leaks tile textures
@@ -230,13 +229,6 @@ Found by reading. → [wed-validation.md](knowledge/wed-validation.md)
 From source, 2026-12-29, not tried.
 - A forest of points on a terrain is exported without heights if its `.for` can't be read (`GetFor` in `WED_DSFExport.cpp`).
 - A DSF from an earlier export that is out of date but can't be deleted stays, and is forgotten (`~DSF_export_info_t`). So does an old `apt.dat` if there is no airport any more (`WriteAptFile`).
-
-### The alert about problems in an apt.dat comes while the command is open
-`WED_AptImport` (`src/WEDImportExport/WED_AptIE.cpp`) shows "There were problems during the import" itself, and all its callers have an undo
-command open then: the apt.dat import, the Gateway import, the scenery import and opening a package. From source; seen on 2026-12-26 with a real
-file (KSEA and LOWI), where nothing bad came of it. Alerts inside a command are against the
-[design rules](knowledge/wed-design-principles.md#5-errors-return-values-for-apis-asserts-only-for-programmer-errors), as timers and drawing go on meanwhile.
-Fix direction: return whether there were problems, and let the callers tell it after the commit.
 
 ### A new terrain object loses its "Elevation Mode" when it is opened again
 Seen 2026-12-29 in `WEDQtTest`: made and saved without touching that property, `earth.wed.xml` has `custom_msl="1"`. When it is opened, the value is gone (-1), and the next save leaves it out and says so.
@@ -636,6 +628,17 @@ open, save and close with nothing touched: `map/east` went from 7.215559 to 7.21
 different file, which is a nuisance in version control. The cause inside `ZoomShowArea` is not confirmed.
 A view of about the whole world changes a lot, for another reason: see "A view of the whole world doubles its width".
 Priority not set; filed low.
+
+### "Show Map Area in Preview Window" shows nothing while that window is closed
+The command is always enabled, but it only moves the camera of the 3D preview (`wed_ShowMapAreaInPreviewWindow` in `WED_DocumentWindow::HandleCommand`). With the window closed nothing visible happens.
+Seen on Linux, 2026-12-31, and the same before the port to Qt. Fix direction: show the window too, as its name promises, or disable the command while it is closed.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
+
+### Polygons are drawn over the text of the map tiles
+"0/6 Tiles 0 errs" and the credit of OpenStreetMap at the bottom of the map disappear behind forests and other filled polygons. `WED_SlippyMap::DrawVisualization` draws them together with the tiles,
+and the layers with the polygons come after it. Seen on Linux, 2026-12-31, and the same before the port to Qt. The credit should always be readable, as the tiles' license asks for it.
+Fix direction: draw both texts after all layers, as `WED_Map` does with the scale and the coordinates.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#layers-caps-and-draw-order).
 
 ### Wayland: Restore Frames right after a resize can leave the preview a little too high or low
 Seen in a random test with two panels, Linux, headless KWin, 2026-12-25: 1 of 70 restores in each of two runs, 5 and 18 pixels off, each about 0.1 s after the

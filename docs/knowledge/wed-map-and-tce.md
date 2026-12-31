@@ -26,7 +26,7 @@
 
 **Tool palette registration uses parallel arrays**
 
-- **`mTools` index, `map_tools.png` cell, and `kToolKeys` must stay in step.** `WED_MapFrame` numbers cell `n` as `x + y*2`, with row 0 at the bottom. `TOOLICON_ROWS`, the `Assert(mTools.size() == 2 * TOOLICON_ROWS)`, and the `kToolKeys[2*TOOLICON_ROWS]` table (two keys per row) all have to agree. The mapping was broken once already (`55835ef6a`, "fix tools shortcut key assignment"). A `NULL` entry leaves its place empty.
+- **`mTools` index, `map_tools.png` cell, and `kToolKeys` must stay in step.** `WED_MapFrame` numbers cell `n` as `x + y*2`, with row 0 at the bottom. `TOOLICON_ROWS`, the `Assert(mTools.size() == 2 * TOOLICON_ROWS)`, the `kToolKeys[2*TOOLICON_ROWS]` table (two keys per row), and `PICTURE_ROWS` in `WED_MapFrame.qt.cpp`, by which `ToolIcon` finds its cell, all have to agree. The mapping was broken once already (`55835ef6a`, "fix tools shortcut key assignment"). A `NULL` entry leaves its place empty.
 - **Tool names are preference keys.** `WED_MapPane::ToPrefs/FromPrefs` save every tool property as `map_<ToolName>_<prop_name>`. Renaming a tool or a tool property drops users' saved settings. They go into the document and into WED's own preferences, from which new documents take them.
   - A length (`units` "ft" or "m") is stored as the user sees it, with its unit: `32.808400 ft`. `FromPrefs` converts it if the other unit is chosen now. A number without a unit is from an older WED and counts in the present one. Older versions read all numbers with `atoi`, up to the point, so the number has to stay in front.
   - Options that are hidden just now (`prop_name` ".") are neither written nor read, and have their default in the next session. Older versions wrote all of them as `map_<ToolName>_.`; that key stays in a document that has it, and nothing reads it.
@@ -97,7 +97,7 @@ Only button 0 goes to layers and tools; button 1 pans and the wheel zooms by 1.2
 3. `PointOnStructure` (`drag_PreEnt`, which needs `DRAG_START_DIST` of travel before it moves).
 4. `CreationDown` (`drag_Create`).
 5. A click on an already-selected entity, which starts a move (`drag_PreMove`).
-6. Otherwise a click or marquee selection (`drag_Sel`).
+6. Otherwise a click or marquee selection (`drag_Sel`). If the selection at the end is the one from before the press (`mSelBefore`), `CloseSelection` aborts: an empty commit is no step, but marks the document as changed.
 
 Ctrl-click on single-point handles is ignored so that Ctrl can toggle selection instead. Single-click selection collects every candidate, then keeps one by a fixed priority: airport boundary, then the nearest point, then forests/facades/exclusion polys, then lines, then textured and draped polygons, then runways, then other polygons, then exclusion boxes. Subclasses shape the result through `TraverseEntity` (skip, atomic, container, or atomic-or-container). While a drag is active the tool registers as a `GUI_Commander_Notifiable` (unregistering on mouse-up and in `KillOperation`). A menu command or key pressed mid-drag is normally deferred by the GUI until after mouse-up, so `PreCommandNotification` closing the gesture is a backstop for commands that bypass the defer.
 
@@ -124,7 +124,7 @@ Ctrl-click on single-point handles is ignored so that Ctrl can toggle selection 
 
 ## WEDTCE: where it really differs from WEDMap
 
-The TCE copies the map's structure (pane, canvas, layers, tools, toolbar and info strip) but is a separate implementation with real differences:
+The TCE copies the map's structure (canvas, layers, tools) but is a separate implementation with real differences:
 
 - **Only the selection is drawn; the world is never walked.** `WED_TCE::Draw` collects selected entities with `Iterate_CollectEntities` and hands them to the layers. It applies no hide/lock filters, no culling and no small-entity cutoff.
 - **Nothing runs without a background texture.** `CalcBgknd` finds a `WED_DrapedOrthophoto` in the selection, resolves its `.pol` through `WED_ResourceMgr`, and uses `base_tex` from the last such orthophoto whose texture can be loaded; `GetMissing` names one that can't. If none is found (`mTex == NULL`), no layer or tool draws and no mouse input reaches the tool, **not even the release of a drag**: who hosts a `WED_TCE` must then call the tool's `KillOperation`. A missing file is looked for again in each frame. The whole texture stays in view when the size changes, until the user zooms or moves it (`mFit`). It is always drawn as a square, also if the file isn't one.
@@ -158,7 +158,7 @@ A label and a control for one property of a tool: a check box, a list, a field f
 
 - **It writes to the tool at once, without a command:** options are no document data. After each write it shows what the tool has now, as a tool can refuse a value or round it.
 - **It holds a plain pointer to the tool.** The tool has to outlive it, or disable the option for good first. While it is disabled, `Sync`, `EndEdit` and `HasTypedValue` do nothing; `Matches` always asks the tool.
-- **Never delete it in `on_change`, in `on_leave` or in the tool's `SetNthProperty`:** Qt still uses the control. Make new options from the event loop. An event loop inside one of these (a dialog) may call `Sync` and `EndEdit`; they don't write the value a second time.
+- **Never delete it in `on_change`, in `on_leave` or in the tool's `SetNthProperty`:** Qt still uses the control. Make new options from the event loop. `SetNthProperty` may run no event loop, see below. One inside `on_change` or `on_leave` (a dialog) may call `Sync` and `EndEdit`; they don't write the value a second time.
 - **A tool's property can become another one** (a road's Type is a list or a number): ask `Matches`, and make a new option if it says no. A new unit or list is no reason, `Sync` shows those.
 - **`Sync` leaves typed text alone, also if it is no number yet.** So whoever sets a property itself, as `WED_MapPane::SetResource` does, has to call `EndEdit(true)` first, or the typed value comes later and wins. If the list has other entries, `Sync` closes it if it is open (decision 371).
 - **A change of the unit needs that too,** as a typed number is meant in the unit that the label shows. The Preferences end the edits of all documents before it (`WED_DocumentWindow::EndAllEdits`, which asks the options too) and call `Sync` after it (`RedrawAll` in `WED_SettingsDialog.qt.cpp`), whoever has the options. Tests: `unitChangeEndsOpenEdits`, `optionUnitChange`.
@@ -211,7 +211,7 @@ The steps below were checked against the current code but have not been built.
    - To serve several entity types from one class, follow `WED_CreatePointTool`/`WED_CreatePolygonTool`: a `create_*` enum indexes the parallel arrays `kCreateCmds`, `kIsAirport`, `kIsToolDirectional`, and so on.
 2. **Tool options** go in `WED_Prop*` members constructed with `XML_Name("","")`. They are not archived and are saved only through the `map_<ToolName>_<prop>` prefs. To show an option only for some types, pass `this` as its parent conditionally (`tool==create_X ? this : NULL`). A short name can get a tool tip in `LongName` of `WED_ToolOption.qt.cpp`.
 3. **Add the `.cpp`/`.h` to `cmake/WED.cmake`**, which lists every WED source explicitly.
-4. **Register the tool in `WED_MapPane`'s constructor.** Place it in `mTools` at the index matching its icon cell (row 0 is at the bottom; there are two columns). Either replace a `NULL` placeholder, or increase `TOOLICON_ROWS` and add a row to `kToolKeys` (0 means no hot-key). Edit `src/WEDResources/map_tools.png`. Check that the constructor's `Assert` holds and that `mToolbar->SetValue(mTools.size()-2)` still selects the Vertex tool.
+4. **Register the tool in `WED_MapPane`'s constructor.** Place it in `mTools` at the index matching its icon cell (row 0 is at the bottom; there are two columns). Either replace a `NULL` placeholder, or increase `TOOLICON_ROWS` and `PICTURE_ROWS` (`WED_MapFrame.qt.cpp`) and add a row to `kToolKeys` (0 means no hot-key). Draw its picture into `src/WEDResources/map_tools.png`, light on dark: `ToolIcon` uses only how light it is. Check that the constructor's `Assert` holds and that `SetCurrentTool(mTools.size()-2)` still picks the Vertex tool. The button and the options need no code.
 5. **For library-driven tools**, add a `res_*` case to `WED_MapPane::SetResource` so that clicking in the library pane selects the tool and sets its resource.
 6. **If the tool creates a new entity class**, decide whether each `SetTabFilterMode` tab should hide, lock or show it, and add it to `hide_all_persistents` if it should be hidden outside the Selection tab.
 7. **Test.** Undo and redo after one gesture, switch tools mid-gesture, fire a menu command mid-drag, and try Esc/Return/Backspace for create tools. In a DEV build, watch for the "changed outside of a command" and "started while command … still active" asserts.

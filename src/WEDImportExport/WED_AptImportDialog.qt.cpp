@@ -1,5 +1,6 @@
 #include "WED_AptImportDialog.h"
 #include "ISelection.h"
+#include "PlatformUtils.h"
 #include "WED_Airport.h"
 #include "WED_AptIE.h"
 #include "WED_DialogUtils.qt.h"
@@ -63,7 +64,7 @@ void	WED_AptImportDialog::Import(void)
 	WED_Thing * wrl = WED_GetWorld(mDoc);
 	wrl->StartOperation("Import apt.dat");
 	vector<WED_Airport *> new_apts;
-	WED_AptImport(mArchive, wrl, mPath, apts, &new_apts);
+	const string problem = WED_AptImport(mArchive, wrl, mPath, apts, &new_apts);
 	WED_SetAnyAirport(mDoc);
 	if (!new_apts.empty())
 	{
@@ -74,6 +75,7 @@ void	WED_AptImportDialog::Import(void)
 	wrl->CommitOperation();
 	mMap->ZoomShowSel();
 	accept();
+	if (!problem.empty()) DoUserAlert(problem.c_str());
 }
 
 void	WED_ShowAptImport(WED_Document * doc, WED_Archive * archive, WED_MapPane * map, const string& path, AptVector& apts)

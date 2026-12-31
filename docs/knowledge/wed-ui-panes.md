@@ -250,7 +250,7 @@ document window has focus: nothing in the document chain returns 1 for them.
 - **App menu.** On Mac, Qt moves About and Preferences to the app menu. Quit there is Qt's own, and the one in WED's menu is hidden. `kAppMenu[]` in `WED_Menus.cpp` is unused. The rows for
   them at the end of File and Help are placed after all submenu anchors, so indices stay the same across platforms.
 - **Shortcuts.** `gui_ControlFlag` maps to Cmd on Mac and Ctrl elsewhere. On Windows they go by key and so depend on the keyboard layout.
-- **Label syntax.** `&` marks a mnemonic. A leading `;` means disabled (`IsDisabledString`).
+- **Label syntax.** `&` marks a mnemonic, once for each letter in a menu: two of the same only mark the first item, and the user needs Return (`menuLettersAreUnique` in `WEDQtTest`). A leading `;` means disabled (`IsDisabledString`).
 - **Per-window bars.** Windows and Linux show the bar in every window. Modal and popup windows show none, but their shortcuts work.
   The `Ben says` comment in `WED_Menus.cpp` is about an earlier Qt version. WED never rebuilds menus after `WED_MakeMenus`. Dynamic text
   is done only through `ioName`.

@@ -577,7 +577,6 @@ from there to the document window.
 - **A key that no widget in the panel uses is dropped,** except Escape (see above). It doesn't reach `GUI_Window::KeyPressed`, so no map tool gets it. Menu shortcuts do work in a
   panel, floating too. So a menu item with a plain key would act from a list or button there; `EveryShortcut` in `test/qt/WEDQtTest.cpp` fails if one is added.
 - Delete it before its parent commander. While that lives on, `~GUI_Commander` takes the focus from whoever has it.
-- Don't move Qt's focus into a panel from a handler of a table or text field: that would delete the field that is running.
 
 **Lifetime.** The window owns the widget, and it can live longer than the object that made it. Qt still sends events then, so
 cut it off from WED's objects in that object's destructor, not in `deleteLater()`. After `XQt_Shutdown` the widgets are gone; hold them in a `QPointer`.

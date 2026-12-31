@@ -8,6 +8,7 @@
 #include "WED_DialogUtils.qt.h"
 #include "WED_Document.h"
 #include "WED_Download.qt.h"
+#include "WED_Messages.h"
 #include "WED_MetadataUpdate.h"
 #include "WED_ToolUtils.h"
 #include "WED_Url.h"
@@ -24,18 +25,23 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+#include <map>
 #include <memory>
+#include <set>
+#include <utility>
 
 static QString	sUser, sPassword, sComment;						// of the last upload, until WED ends
 static set<pair<string, int> >	sUncertain;						// airports that may have arrived although WED never got an ID: document and object ID. Until WED ends or an upload succeeds.
+static map<pair<string, int>, QString>	sUntold;				// what became of uploads whose document closed, until the user knows
 
 // Two pages: the form, and what became of the upload. One press of the button sends the airport once at most, and nothing else does.
 class WED_GatewayExportDialog : public WED_DocDialog {
 public:
 	WED_GatewayExportDialog(QWidget * parent, WED_Document * doc, WED_Airport * apt);
-	~WED_GatewayExportDialog()		{ if (mCurl) sUncertain.insert(mAirport); }		// the document closes during the upload
+	~WED_GatewayExportDialog();
 
 	void	reject(void) override;
+	void	ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam) override;
 
 protected:
 	void	keyPressEvent(QKeyEvent * e) override;
@@ -50,10 +56,12 @@ private:
 	void	Upload(void);
 	void	Send(void);
 	void	Poll(void);
+	int		ReadAnswer(string& error, bool& uncertain);			// the new scenery ID, or -1. Ends mCurl, which must be done.
 	void	SelectProblems(void);
 	WED_Airport *	Airport(void);								// null if it is gone
 
 	const pair<string, int>	mAirport;							// as in sUncertain
+	QString				mName;
 	CSVParser::CSVTable	mMetadata { { }, { } };					// no rows until it is there
 	set<int>			mProblems;
 	bool				mBusy = false;							// from the press of the button until the result is known
@@ -96,7 +104,8 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(QWidget * parent, WED_Document 
 	string icao, name;
 	apt->GetICAO(icao);
 	apt->GetName(name);
-	QLabel * airport = new QLabel(QString::fromStdString(icao + "  " + name));
+	mName = QString::fromStdString(icao + "  " + name);
+	QLabel * airport = new QLabel(mName);
 	airport->setObjectName("airport");
 	airport->setTextFormat(Qt::PlainText);
 	airport->setWordWrap(true);
@@ -165,6 +174,36 @@ WED_GatewayExportDialog::WED_GatewayExportDialog(QWidget * parent, WED_Document 
 	});
 }
 
+WED_GatewayExportDialog::~WED_GatewayExportDialog()
+{
+	if (!mCurl) return;											// else the document closes during the upload, and is saved already: too late for the ID
+	QString text = QString("WED stopped the upload before the Gateway had answered. ") + kMayHaveArrived;
+	bool uncertain = true;
+	if (mCurl->is_done())
+	{
+		string error;
+		const int id = ReadAnswer(error, uncertain);
+		text = id > 0 ? QString("The airport has been uploaded. Its scenery ID is %1. The answer came too late for WED to store that ID.").arg(id) : QString::fromStdString(error);
+		LOG_MSG("%s\n", qUtf8Printable((id > 0 ? "I/GWExp " : "E/GWExp ") + text));
+		if (id > 0)
+		{
+			sUncertain.erase(mAirport);
+			uncertain = false;
+		}
+	}
+	if (uncertain) sUncertain.insert(mAirport);
+	sUntold[mAirport] = mName + "\n" + text;
+}
+
+// The ID gets into the document before that is asked whether it has changes to save. A failure is left to Poll, or to the destructor if
+// the document does close: ShowResult would be on the screen for a moment only.
+void	WED_GatewayExportDialog::ReceiveMessage(GUI_Broadcaster * inSrc, intptr_t inMsg, intptr_t inParam)
+{
+	string error;
+	if (inMsg == msg_DocWillClose && mCurl && mCurl->is_done() && mCurl->is_ok() && WED_ReadUploadAnswer(mAnswer, error) > 0) Poll();
+	WED_DocDialog::ReceiveMessage(inSrc, inMsg, inParam);		// last, it can delete this
+}
+
 void	WED_GatewayExportDialog::reject(void)					// also Esc and the close box
 {
 	if (!mBusy) WED_DocDialog::reject();						// else the new scenery ID would be lost
@@ -209,6 +248,7 @@ void	WED_GatewayExportDialog::UpdateForm(void)
 	mUpload->setEnabled(mPages->currentWidget() == mForm && ready && !mUser->text().isEmpty() && !mPassword->text().isEmpty());
 	if (!ready) return;											// mDownload says why
 	const bool uncertain = sUncertain.count(mAirport);
+	if (uncertain) sUntold.erase(mAirport);						// the text below says it
 	QString text = uncertain ? QString("An upload of this airport failed. ") + kMayHaveArrived : "Airport metadata is ready.";
 	if (mUpload->isEnabled() && !mTyped)
 		text += uncertain ? "\nThe Return key uploads the airport only after you have typed something here." :
@@ -271,16 +311,23 @@ void	WED_GatewayExportDialog::Send(void)
 	mTimer.start(200);
 }
 
+int		WED_GatewayExportDialog::ReadAnswer(string& error, bool& uncertain)
+{
+	int id = -1;
+	uncertain = true;
+	if (mCurl->is_ok())	id = WED_ReadUploadAnswer(mAnswer, error);
+	else				error = WED_UploadErrorText(*mCurl, uncertain);
+	mCurl.reset();
+	return id;
+}
+
 void	WED_GatewayExportDialog::Poll(void)
 {
 	if (!mCurl->is_done()) return;
 	mTimer.stop();
 	string error;
-	int id = -1;
-	bool uncertain = true;
-	if (mCurl->is_ok())	id = WED_ReadUploadAnswer(mAnswer, error);
-	else				error = WED_UploadErrorText(*mCurl, uncertain);
-	mCurl.reset();												// all that is left to do can run an event loop
+	bool uncertain;
+	const int id = ReadAnswer(error, uncertain);				// ends mCurl first: all that is left to do can run an event loop
 
 	if (id > 0)
 	{
@@ -333,6 +380,13 @@ void	WED_DoExportToGateway(WED_Document * doc)
 		return;
 	}
 	WED_ShowDialog(sOpen, [=](QWidget * parent) { return new WED_GatewayExportDialog(parent, doc, apt); });
+}
+
+void	WED_TellCutUploads(void)
+{
+	QStringList texts;
+	for (const auto& u : std::exchange(sUntold, { })) texts << u.second;
+	if (!texts.isEmpty()) DoUserAlert(qUtf8Printable("The document was closed during an upload to the Gateway.\n\n" + texts.join("\n\n")));
 }
 
 #endif /* HAS_GATEWAY */

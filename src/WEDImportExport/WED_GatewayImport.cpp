@@ -302,7 +302,7 @@ static void	DropXP11Zones(WED_Airport * apt)
 }
 
 // Null with an error. A command must be open.
-static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, const CSVParser::CSVTable& metadata, string& error, bool& is_packs_fault, DSF_LeftOut * left_out)
+static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, const CSVParser::CSVTable& metadata, string& error, bool& is_packs_fault, DSF_LeftOut * left_out, string& apt_problem)
 {
 	const TempFolder folder;
 	if (folder.path.empty())
@@ -316,7 +316,8 @@ static WED_Airport *	ImportPack(WED_Document * doc, const GatewayPack& pack, con
 
 	const string dat = folder.path + pack.icao + ".dat", dsf = folder.path + pack.icao + ".txt";
 	vector<WED_Airport *> apts;
-	WED_ImportOneAptFile(dat, WED_GetWorld(doc), &apts);		// shows an alert itself if it isn't an apt.dat
+	const string problem = WED_ImportOneAptFile(dat, WED_GetWorld(doc), &apts);
+	if (!problem.empty()) apt_problem = problem;
 	if (apts.empty())
 	{
 		error = "The pack of " + pack.icao + " has no airport.";
@@ -343,14 +344,16 @@ bool	WED_ImportGatewayPacks(WED_Document * doc, const vector<GatewayPack>& packs
 	WED_Thing * wrl = WED_GetWorld(doc);
 	wrl->StartOperation("Import Scenery Pack");
 	WED_Airport * last = nullptr;
+	string apt_problem;
 	for (const GatewayPack& pack : packs)
 	{
 		bool is_packs_fault = true;
-		last = ImportPack(doc, pack, metadata, error, is_packs_fault, left_out);
+		last = ImportPack(doc, pack, metadata, error, is_packs_fault, left_out, apt_problem);
 		if (!last)
 		{
 			if (bad_pack && is_packs_fault) *bad_pack = &pack - packs.data();
 			wrl->AbortOperation();
+			if (!apt_problem.empty()) DoUserAlert(apt_problem.c_str());
 			groups.clear();
 			return false;
 		}
@@ -364,6 +367,7 @@ bool	WED_ImportGatewayPacks(WED_Document * doc, const vector<GatewayPack>& packs
 	sel->Clear();
 	sel->Insert(last);
 	wrl->CommitOperation();
+	if (!apt_problem.empty()) DoUserAlert(apt_problem.c_str());
 	return true;
 }
 

@@ -49,7 +49,7 @@ nav_gs.png			GUI_RES		icons\nav_gs.png
 navmap_airport.png		GUI_RES		icons\navmap_airport.png
 navmap_seaport.png		GUI_RES		icons\navmap_seaport.png
 
-/* library artwork */
+/* library artwork, and the ground of map and texture editor */
 gradient.png			GUI_RES		tables\gradient.png
 gradient_light.png		GUI_RES		tables\gradient_light.png
 seasons.png			GUI_RES		tables\seasons.png

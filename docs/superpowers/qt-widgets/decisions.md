@@ -2415,7 +2415,9 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 
 - **Question:** Qt closes the row when the mouse leaves the bar. With a half-typed name in it the next letters would go to the map and choose tools, and Backspace would delete the selected objects.
 - **Choice:** it stays open until the keyboard goes elsewhere, for example with Return, Escape or a click on the map. That also holds with the keyboard in an option of the first row: there is one simple rule for the bar.
+- **When the keyboard goes,** the row closes if the mouse isn't over the bar. Where that is, `QCursor::pos()` says too, as Qt on the Mac can miss that it has left.
 - **Left to Qt:** a click on ">>" closes the row, also while something is typed in it. The value is written then.
+- **Without Qt's animation,** whatever closes it: options that come while the row rolls up would stay hidden.
 - **Reverse:** `OptionsBar` in `WED_MapFrame.qt.cpp`, a `QToolBar` instead.
 
 ## 378. Escape in a panel is a key that nobody took, not a shortcut (2026-12-31, part 10, task 9)
@@ -2430,7 +2432,8 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 
 - **Question:** Escape in a panel gives the keyboard to the map while the key is still down. Its repeats would then reach the map's tool, and drop a shape that is half drawn.
 - **Choice:** the panel and the map ignore repeats of Escape. No tool has a use for them, as the first press already drops all.
-- **Reverse:** the line with `Key_Escape` in `XWinQtImpl::KeyEvent`, and `isAutoRepeat` in `XWinQtDock::keyPressEvent`.
+- **Return and Enter too,** on the map: from an option of a tool their repeats finished the shape, and Undo doesn't bring back a half-drawn one.
+- **Reverse:** the condition with `Key_Escape` in `XWinQtImpl::KeyEvent`, and `isAutoRepeat` in `XWinQtDock::keyPressEvent`.
 
 ## 380. What isn't a number in the prefs of a tool counts as before (2026-12-31, part 10, task 7)
 
@@ -2491,6 +2494,100 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   the rows "margin", "title" and "preview's title" on both systems. In `WEDQtTest` nothing else did.
 - **For the other side:** the typed text stays in its field with the keyboard, and `typedOptionIsUsed` passes without it, so a click into the map, a command or another tool enters it. If that is enough, it can go.
 - **Reverse:** take `dock->setFocusPolicy(Qt::ClickFocus)` out of `XWin::AddPanel`, `focusInEvent` out of `XWinQtDock` and the last lines out of `XWin::MousePanel`; commit f7a01e28d has all of it, with the tests but for those three rows.
+
+## 440. Problems in an apt.dat are told once for each import (2026-12-31, leftovers)
+
+- **Question:** the alert came inside the open command, once for each file. After the command there is one place for it. What if several packs of the Gateway have problems?
+- **Choice:** one alert after the commit, or after the abort if nothing was imported. The text is the same as before and names no airport; `WED_Log.txt` has the details of all.
+- **Not chosen:** the reason that an `apt.dat` can't be read in the text of the Gateway's dialog. It names a temporary file, and the dialog says already that the pack has no airport.
+- **Reverse:** the return values of `WED_AptImport` and `WED_ImportOneAptFile`.
+
+## 441. A click that leaves the selection as it was is no change (2026-12-31, leftovers)
+
+- **Question:** one click on the empty map of an unchanged document made WED ask to save when it was closed. The WED from before the port does the same (tried with MCP: `dirty` is true after the click, with an empty undo list).
+- **Choice:** the tool aborts its command if the selection is the same as at the press. A click on the only selected object, or a box round just what is selected, made a step "Change Selection" that did nothing; now it makes none.
+- **Unchanged:** a click that does change the selection is a step, and the document asks to save. So is what an empty command means to `WED_Archive`. A click on a handle without a move is still on the punch list.
+- **Reverse:** `WED_HandleToolBase::CloseSelection`.
+
+## 442. Letters in the menus that were there twice (2026-12-31, leftovers)
+
+- **Question:** Alt+F, P only marked one of "Preferences..." and "Import Orthophoto...". A test over all menus found four more pairs. Which item of a pair keeps its letter?
+- **Choice:** the one that has no other free letter, or the more usual one. New: File, Import Or**t**hophoto; Edit, **A**lign and Ort**h**ogonalize; View, Sl**i**ppy Map and **3**D Preview Window. Kept: Preferences P, Move Last L, Crop Unselected O (all its letters are taken),
+  Show Line Markings L, Toggle World Map W.
+- **The Mac** shows no such letters, so nothing changes there.
+- **Reverse:** the `&` in `WED_Menus.cpp`; `menuLettersAreUnique` says which are free.
+
+## 443. Quitting says that a stopped upload may have arrived (2026-12-31, leftovers)
+
+- **Question:** the dialog of an upload blocks WED's windows, but a logout, the Mac's Dock and an agent can still quit WED. The upload then ended without a word, though the Gateway may have the airport.
+- **Choice:** an alert with the airport's name and the sentence of a failed upload, after the documents have closed. It is told once. If the user cancels the quit at another document, it comes all the same, as the upload is gone.
+- **If the answer is there already** and the dialog's timer hasn't seen it: the dialog stores the new ID when it hears `msg_DocWillClose`, before the document asks whether to save. An answer that comes later, while the document saves, is too late to be
+  stored; the alert then has the ID, or says why the upload failed. A user who discards the changes also discards an ID that was stored.
+- If the form of a later upload has shown the warning, the alert at the next quit doesn't repeat it.
+- **Not covered:** a logout that allows no questions, and a lost display. WED can show nothing then.
+- **Not chosen:** to ask before, or to wait for the answer. Then the ID could still be stored, but it is another dialog in the way of a logout. Ruled on 2026-12-31: quitting only tells.
+- **Reverse:** `WED_TellCutUploads`.
+
+## 430. The tools are two columns beside the map, their options a bar across the window (2026-12-31, part 10; written down in task 12)
+
+- **Question:** where do the tool buttons and the options go, now that they are widgets?
+- **Options:** the tools in the tool bar area at the left of the window; one row of tools at the top; the options inside the frame of the map; tools beside the map and options across the whole window.
+- **Choice:** the last one, nearly where they were in the old window. Tried with stand-ins: at the left of the window the tools are 350 points away from the map as soon as the library is open, one row of them costs 38 points of height and needs a window of 784, and the ten options of Runway want 1455 points, more than the map has.
+- **What it costs:** the panels at both sides begin about 34 points lower.
+- **Reverse:** `XWin::AddTopBar` and `XWin::AddContentTools`, and their calls in `WED_MapFrame`.
+
+## 431. The tools keep their old pictures, as a mask (2026-12-31, part 10; written down in task 12)
+
+- **Question:** `map_tools.png` is light grey on dark grey. What do the buttons show in a light theme?
+- **Choice:** how light a pixel is becomes its opacity, filled with the color of the button's text (`ToolIcon`). So one picture is right in light and dark. A cell has 38 pixels and is shown at 24 points, so it is also sharp enough on a screen with scale 2.
+- **Not chosen:** 29 new icons as vectors. That is a designer's work, and only changes `ToolIcon`.
+- **Reverse:** new pictures in `ToolIcon`.
+
+## 432. The letters of the tools are no shortcuts of Qt (2026-12-31, part 10; written down in task 12)
+
+- **Question:** with `QAction`s and shortcuts the letters would pick a tool from every panel. Should they?
+- **Choice:** no. They stay in `WED_MapPane::Map_KeyPress` and work when the map has the keyboard; the tool gets the key first. Tried: as shortcuts of the window they take each letter from the search by typing in the library and the hierarchy. They would also pass by the rule that commands wait while a mouse button is down.
+- **Goes with it:** Escape in a panel gives the keyboard back to the map (378), and the tool tips show the letters. So 24 stays as it is.
+- **Reverse:** a `QAction` with a shortcut for each button in `WED_MapFrame`.
+
+## 433. Frames in the dark and "..." in lists are repaired for all of WED (2026-12-31, part 10; written down in task 12)
+
+- **Question:** in the dark Fusion draws the frame of a field in nearly the color of its ground, and a list cuts its text without a sign. The options bar shows both all the time. Repair it there, or everywhere?
+- **Choice:** everywhere, in `XQtStyle`, the `QProxyStyle` that WED has on Linux for check boxes in the dark. The frames of fields, numbers and text areas, and only on a dark ground without the focus; high contrast stays Fusion's. Windows and the Mac have styles of their own.
+- **Reverse:** the branches for `PE_FrameLineEdit`, `PE_Frame`, `CC_SpinBox` and `CE_ComboBoxLabel` in `src/UI/XQtApp.qt.cpp`.
+
+## 434. The options of the tools are stored with their unit, and hidden ones not at all (2026-12-31, part 10; written down in task 12)
+
+- **Question:** the prefs had whole numbers without a unit, so 45.5 came back as 45, and 30 feet as 30 metres if the unit was changed in between. All hidden options had the same key, so the last one won.
+- **Choice:** numbers with their decimals, a length with "ft" or "m" behind it. An option that is hidden while WED saves isn't written and starts with its default. Older versions of WED still read these numbers, up to the decimal point.
+- **What it costs:** the runway and size of Taxi Routes, while it is set to ground trucks, and the baggage cars of Truck Parking, while another truck is chosen, are back at their defaults in the next session.
+- **See also** 380, for what isn't a number.
+- **Reverse:** `WED_MapPane::ToPrefs` and `FromPrefs`.
+
+## 435. `GUI_SimpleScroller` and `GUI_PopupButton` went, though nobody used them before the port either (2026-12-31, part 10; written down in task 12)
+
+- **Question:** the rule of the project is to list what looks dead, not to delete it. These two had no user before.
+- **Choice:** deleted with the other controls. They are user interface logic of our own, which this port is there to remove, and they don't compile without `GUI_Control`, which went.
+- **Reverse:** commit c2fa2b4bd has them.
+
+## 436. The map has no scrollbar (2026-12-31, part 10; written down in task 12)
+
+- **Question:** the horizontal scrollbar was taken away in December 2019 and came back within a week, one system after the other, as the map stayed blank without it. Nobody wrote down why. Keep one, as a `QScrollBar`?
+- **Choice:** no. The map is moved with the right mouse button, on the Mac also with Ctrl or two fingers. A size of 0, by which a zoom would divide, is ignored now (`SetPixelBounds`), and `mapWithoutScroller` looks at the first frame on the screen.
+- **What it costs:** who moved the map with the bar has to learn another way.
+- **Reverse:** a `QScrollBar` in the grid of `XWin::AddContentTools`, and in `WED_MapZoomerNew` what 0c8a52b2c took out.
+
+## 437. No menu lists the panels (2026-12-31, part 10; written down in task 12)
+
+- **Question:** the plan of the whole port wants a menu with the panels.
+- **Choice:** none. The strips at the edges list them, with their state, and `View > Restore Frames` brings all back.
+- **Reverse:** `QMainWindow::createPopupMenu` makes such a menu.
+
+## 438. The 3D preview window stays as it is (2026-12-31, part 10; written down in task 12)
+
+- **Question:** it is the last other window with `GUI_Pane`s. Should it become a widget too?
+- **Choice:** not now. It has no controls, so a user would see no difference. It shares `GUI_Window` with the map, whose rules for the mouse and for commands during a drag the tools need. It is for the plan of a new 3D view.
+- **Reverse:** nothing to take back.
 
 ## 401. The current tool's picture is drawn in the colors of a selection (2026-12-31, hands-on check on the Mac)
 

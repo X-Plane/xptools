@@ -103,6 +103,7 @@ private:
 								set<IGISEntity *>&	result);
 
 			void				GetSelTotalBounds(Bbox2 &bounds);
+			void				CloseSelection(void);					// commits it, if it is another one than at the press
 			void				CloseEdit(void);						// before the release: commits what was dragged, if anything
 
 	enum	DragType_t {
@@ -122,6 +123,7 @@ private:
 		int						mDrawAlways;
 
 		vector<ISelectable *>	mSelSave;
+		vector<ISelectable *>	mSelBefore;			// at the press
 		int						mSelToggle;
 
 		// Variables for drag tracking
