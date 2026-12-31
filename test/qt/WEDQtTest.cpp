@@ -11648,7 +11648,7 @@ private Q_SLOTS:
 			QFile file(path);
 			return QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly) && file.write("exported before") > 0;
 		};
-		const QStringList old { "+50+000/+51+000.dsf", "-60-180/-51-171.dsf" };
+		const QStringList old { "+50+000/+51+000.dsf", "-60-180/-51-171.dsf", "+60+000\\+61+000.dsf" };		// WED 2.5.2 on Windows wrote backslashes
 		QStringList stays { "../../" + QFileInfo(other.path()).fileName() + "/earth.wed.xml", "../notes.txt", "../+50+000/+51+000.dsf", "+50+000/../../b.dsf", "+50+000/readme.txt",
 			"+50+000/+51+000.dsf.txt", "apt.txt", other.filePath("absolute.dsf") };
 #if !IBM
@@ -11656,10 +11656,10 @@ private Q_SLOTS:
 		stays << "+70+000/+71+000.dsf";
 #endif
 		QStringList files;
-		for (const QString& f : old) files << nav + f;
+		for (QString f : old) files << nav + f.replace('\\', '/');
 		for (const QString& f : stays) files << (QDir::isAbsolutePath(f) ? f : nav + f);
 		for (const QString& f : files) QVERIFY2(write(f), qPrintable(f));
-		doc.d->WriteStringPref("export/last", (stays + old).join(' ').toStdString(), IDocPrefs::pref_type_doc);
+		doc.d->WriteStringPref("export/last", (stays + old + QStringList(QString(tile).replace('/', '\\'))).join(' ').toStdString(), IDocPrefs::pref_type_doc);
 
 		set<WED_Thing *> problems;
 		string error;

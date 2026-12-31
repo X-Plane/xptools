@@ -2296,8 +2296,9 @@ Decision 210 adds the file that WED may not replace.
 
 - **Question:** `export/last` is in `earth.wed.xml` and names the files that the next export deletes. A package from somebody else could name any file of the user.
 - **Choice:** only names of the form that WED writes, `+40-080/+42-071.dsf`, count. The others are forgotten without a word.
+- **Backslashes:** WED 2.5.2 on Windows wrote `+40-080\+42-071.dsf`. They become `/` first, so such an old DSF is still deleted, and one that is written again stays.
 - **Links:** if `Earth nav data` or the folder in it is a symlink, nothing in it is deleted, as it can lead out of the package. On Windows this sees symlinks, not junctions.
-- **Cost:** who has linked these folders on purpose keeps old DSFs there. So does a document that WED on Windows saved before 2.7, as its names have backslashes.
+- **Cost:** who has linked these folders on purpose keeps old DSFs there.
 - **Reverse:** `DSF_export_info_t` in `WED_OrthoExport.cpp`.
 
 ## 356. A CMYK JPEG isn't loaded (2026-12-31, part 9)

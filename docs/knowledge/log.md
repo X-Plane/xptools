@@ -409,3 +409,4 @@
 2026-12-31 | fix | Save: if neither the new nor the old file can be put in place, the new one stays too, and the alert names it → wed-object-model.md
 2026-12-31 | update | Save doesn't copy Linux' access lists any more; the group gets no more than everybody then, and a list that the folder gives to new files counts → utils-platform-and-files.md, decision 208
 2026-12-31 | update | The log of an import has no line numbers and places any more; the counts for the user stay → wed-import-export.md, decision 205
+2026-12-31 | fix | An export also finds the old DSFs that WED 2.5.2 on Windows noted with backslashes → wed-import-export.md, decision 355

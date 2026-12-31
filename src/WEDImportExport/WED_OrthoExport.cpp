@@ -89,8 +89,11 @@ DSF_export_info_t::DSF_export_info_t(IResolver* resolver) : DockingJetways(true)
 		string tmp;
 		const std::regex dsf_name("[+-]\\d{2}[+-]\\d{3}/[+-]\\d{2}[+-]\\d{3}\\.dsf");		// what mark_written() gets. The document can be from anybody, and we delete these.
 		while(getline(prev_ss, tmp, ' '))
+		{
+			std::replace(tmp.begin(), tmp.end(), '\\', '/');		// WED 2.5.2 on Windows wrote these
 			if (std::regex_match(tmp, dsf_name))
 				previous_dsfs.insert(tmp);
+		}
 	}
 	else
 		inDoc = nullptr;
