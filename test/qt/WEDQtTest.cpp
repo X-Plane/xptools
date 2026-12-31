@@ -24801,6 +24801,11 @@ private:
 			}
 			return nullptr;
 		}
+		void	Only(const QStringList& names)			// hides the others
+		{
+			for (auto& o : ten.all)
+				if (!names.contains(QString::fromStdString(o.info.prop_name))) o.info.prop_name = "." + o.info.prop_name;
+		}
 		void	Show(int n)						{ frame->ShowTool(n); Settle(); }
 		void	Settle(void) const				// until the new options are there and all has its place, however long that takes
 		{
@@ -24819,7 +24824,20 @@ private:
 	};
 	struct KeepLook {							// what a test does to all of the program
 		QFont	font = QApplication::font();
-		~KeepLook()								{ QApplication::setFont(font); QApplication::setPalette(QPalette()); }
+		QMap<QByteArray, QFont>	fonts;			// of the classes that have one of their own from the system. setFont forgets them all.
+		KeepLook()
+		{
+			for (const char * name : { "QMenu", "QMenuBar", "QMenuItem", "QMessageBox", "QLabel", "QTipLabel", "QTitleBar", "QStatusBar", "QMdiSubWindowTitleBar", "QDockWidgetTitle",
+				"QPushButton", "QCheckBox", "QRadioButton", "QToolButton", "QAbstractItemView", "QListView", "QHeaderView", "QListBox", "QComboMenuItem",
+				"QComboLineEdit", "QSmallFont", "QMiniFont" })
+				if (QApplication::font(name) != font) fonts[name] = QApplication::font(name);
+		}
+		~KeepLook()
+		{
+			QApplication::setFont(font);
+			for (auto f = fonts.cbegin(); f != fonts.cend(); ++f) QApplication::setFont(f.value(), f.key().constData());
+			QApplication::setPalette(QPalette());
+		}
 		void	Larger(double times)			{ QFont f(font); f.setPointSizeF(f.pointSizeF() * times); QApplication::setFont(f); }
 	};
 
@@ -24940,6 +24958,15 @@ private Q_SLOTS:
 		if (!height) f.w.Resize(600, 1);
 		QTRY_VERIFY(height ? f.im->height() >= height : f.im->height() == f.im->minimumHeight());
 		f.Settle();
+		int client[2] = { };
+		f.w.GetClientSize(client, client + 1);
+		for (int n = 1; text > 1 && !f.More()->isEnabled() && n <= 5; ++n)		// Qt needs room for all rows of the bar in the window. In the Mac's style that is a bit more than the least height.
+		{
+			const int before = f.im->height();
+			f.w.Resize(600, client[1] + n * 10);
+			QTRY_VERIFY(f.im->height() > before);
+			f.Settle();
+		}
 		QVERIFY(f.im->minimumSizeHint().width() < 200 + 2 * f.Button("Ten")->width() + 171);
 		QVERIFY(f.More()->isVisible() && f.More()->isEnabled());
 		QCheckBox * last = f.Option("Last")->findChild<QCheckBox *>();
@@ -24963,8 +24990,9 @@ private Q_SLOTS:
 	void moreComesByItself()									// see Settle
 	{
 		KeepLook keep;
-		FrameWindow f({}, 1500, 400);
+		FrameWindow f({}, 1000, 400);
 		FRAME(f);
+		f.Only({ "Center", "Surface", "Markings", "Slop", "Height", "Text", "Last" });		// all of them need more than 1024 in the Mac's style, and no window gets wider than the screen there
 		f.Show(0);
 		QVERIFY(!f.More()->isVisible());
 		keep.Larger(2.5);
@@ -25040,7 +25068,7 @@ private Q_SLOTS:
 			keep.Stop();
 			box->hidePopup();
 			field->setFocus();									// at once: the system's own mouse is elsewhere, and the row would close
-			QTRY_VERIFY(HasFocus(f.im));
+			QTRY_VERIFY(HasFocus(f.im) && !QApplication::activePopupWidget());		// on the Mac the chosen row blinks first, for about 90 ms, and the list still takes the keys
 		}
 		else
 		{
@@ -25093,8 +25121,9 @@ private Q_SLOTS:
 		QStyleHints * hints = QGuiApplication::styleHints();		// on a Mac Tab goes to texts only, unless the user has set it otherwise
 		const auto restore = qScopeGuard([hints, was = hints->tabFocusBehavior()] { hints->setTabFocusBehavior(was); });
 		hints->setTabFocusBehavior(Qt::TabFocusAllControls);
-		FrameWindow f({}, 1500, 400);
+		FrameWindow f({}, 1000, 400);
 		FRAME(f);
+		f.Only({ "Center", "Surface", "Markings", "Slop", "Height", "Text", "Last" });		// see moreComesByItself
 		f.Show(0);
 		const auto show = [&](bool shown)
 		{
@@ -25105,9 +25134,9 @@ private Q_SLOTS:
 			f.Settle();
 		};
 		show(false);
-		QCOMPARE(f.Options().size(), 7);
+		QCOMPARE(f.Options().size(), 4);
 		show(true);
-		QCOMPARE(f.Options().size(), 10);
+		QCOMPARE(f.Options().size(), 7);
 		QVERIFY(!f.More()->isVisible());
 		const auto name = [&]
 		{
@@ -25117,9 +25146,9 @@ private Q_SLOTS:
 		};
 		QStringList there, back;
 		f.Option("Center")->findChild<QCheckBox *>()->setFocus();
-		for (int n = 0; n < 10; ++n) { there << name(); if (n < 9) QTest::keyClick(f.im->windowHandle(), Qt::Key_Tab); }
-		QCOMPARE(there.join(','), QString("Center,Surface,Markings,Slop,Height (m),Resource,Departure,Text,Shoulder,Last"));
-		for (int n = 0; n < 10; ++n) { back.prepend(name()); if (n < 9) QTest::keyClick(f.im->windowHandle(), Qt::Key_Backtab, Qt::ShiftModifier); }
+		for (int n = 0; n < 7; ++n) { there << name(); if (n < 6) QTest::keyClick(f.im->windowHandle(), Qt::Key_Tab); }
+		QCOMPARE(there.join(','), QString("Center,Surface,Markings,Slop,Height (m),Text,Last"));
+		for (int n = 0; n < 7; ++n) { back.prepend(name()); if (n < 6) QTest::keyClick(f.im->windowHandle(), Qt::Key_Backtab, Qt::ShiftModifier); }
 		QCOMPARE(back, there);
 	}
 
@@ -25270,8 +25299,9 @@ private Q_SLOTS:
 	{
 		QFETCH(QString, open);
 		if (open == "Surface" || open == "Departure") NEED_POPUPS();
-		FrameWindow f({}, 1500, 400);
+		FrameWindow f({}, 1000, 400);
 		FRAME(f);
+		f.Only({ "Slop", "Surface", "Departure" });				// see moreComesByItself
 		f.Show(0);
 		if (open == "Slop")
 		{
@@ -25283,6 +25313,7 @@ private Q_SLOTS:
 		{
 			KeepPopup keep;
 			WED_ToolOption * o = f.Option(open.toLatin1());
+			QVERIFY(o->isVisible());
 			f.Click(open == "Surface" ? static_cast<QWidget *>(o->findChild<QComboBox *>()) : o->findChild<QToolButton *>());
 			QVERIFY(PopupStays([] { return QApplication::activePopupWidget(); }));
 			if (open == "Departure") OptionWindow::Tick(1);
@@ -31691,8 +31722,7 @@ private Q_SLOTS:
 
 	void libraryLayoutOfLargerWindow()
 	{
-		const int width = min(1500, QGuiApplication::primaryScreen()->availableGeometry().width() - 50), panel = min(600, width - 850);
-		QVERIFY(panel > 300);
+		const int width = min(1500, QGuiApplication::primaryScreen()->availableGeometry().width() - 50);
 		GUI_SetPrefString("qt", "document_panels", "");
 		Doc doc = NewDoc();
 		FILL(doc);
@@ -31704,7 +31734,11 @@ private Q_SLOTS:
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		Library wide(doc);
 		QVERIFY(wide.IsThere());
-		ImplOf(doc.w)->resizeDocks({ wide.dock }, { panel }, Qt::Horizontal);
+		QDockWidget * right = Properties(doc).dock;
+		const int spare = wide.dock->width() + ImplOf(doc.w)->content->width() - ImplOf(doc.w)->content->minimumWidth();		// with all that the map can give
+		const int panel = min(600, spare + right->width() - 240);				// on a small screen the panels at the right give some too
+		QVERIFY(panel > 300);
+		ImplOf(doc.w)->resizeDocks({ wide.dock, right }, { panel, right->width() - max(0, panel - spare) }, Qt::Horizontal);
 		QTRY_COMPARE(wide.dock->width(), panel);
 		CloseAll();
 		Open(doc);
