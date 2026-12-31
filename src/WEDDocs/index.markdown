@@ -553,13 +553,13 @@ The most frequently edited meta tags are the "ICAO code," "FAA code" and "Local 
 
 #### Setting the Default Airport for Editing ####
 
-An important concept in WED is the idea of the "current airport." The current airport is the one named in the upper left of the map pane, as illustrated in [Figure 10][47]. If there are no airports in the scenery package, there is no current airport. The current airport is the airport with which all new scenery elements (runways, objects, etc.) will be associated by default. Thus, if you have 3 airports in your scenery package and you draw a new runway, that runway will appear within the hierarchy of your _current_ airport. Note, however, that it is _the hierarchy pane_ which ultimately determines what airport a scenery element will belong to. If you create an entity at the wrong airport, you can always drag it in the hierarchy pane so that it belongs to the right airport.
+An important concept in WED is the idea of the "current airport." The current airport is the one named in the upper left of the map pane, as illustrated in [Figure 10][47]. If there are no airports in the scenery package, there is no current airport. The current airport is the airport with which all new parts of an airport (runways, taxiways, signs, ramp starts, etc.) will be associated by default. Thus, if you have 3 airports in your scenery package and you draw a new runway, that runway will appear within the hierarchy of your _current_ airport. Note, however, that it is _the hierarchy pane_ which ultimately determines what airport a scenery element will belong to. Things that can also stand outside of an airport, such as objects, facades and forests, are created next to whatever is selected in the hierarchy, and outside of all airports if nothing is selected. If you create an entity at the wrong airport, you can always drag it in the hierarchy pane so that it belongs to the right airport.
 
 To switch between current airports, select the airport you would like to edit from the hierarchy pane, then select **Edit Airport (airport name)** from under the Airport drop down menu. 
 
 ![The current airport listed in the upper left of the map pane](images/updates/current_airport.png)
 
-<p class="cap" id="currentapt"><strong>Figure 10</strong>: The current airport listed in the upper left of the map pane (in this case, KOJC/Olathe-Johnson County Executive)</p>
+<p class="cap" id="currentapt"><strong>Figure 10</strong>: The current airport listed in the upper left of the map pane (in this case, Demo Field, with the ID XDEM)</p>
 
 ### Using Orthophotos for Scenery and Guides ###
 
@@ -1329,7 +1329,7 @@ The keys are those for Windows and Linux. On a Mac, press Command instead of Ctr
 | Age Pavement              |     | Changes all default X-Plane 11 run and taxiways to X-Plane 12 surface types that look either more worn/older or brand new |
 | Add Pavement Edges        |     | Not available yet.                              |
 | Mow Grass                 |     | Adds polygons and 2D objects looking like mowed grass to bare-earth surfaces with the airport boundary |
-| Align Airports            |     | Mass-move airports to bring runways into CIFP compliance, for LR internal use only. |
+| Align Airports            |     | Not available.                                  |
 | Replace Vehicle Objects   |     | Replace static ground service .objs with X-Plane 11 ground service functions. |
 
 ## Property Reference ##
