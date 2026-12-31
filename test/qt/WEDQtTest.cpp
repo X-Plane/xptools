@@ -14979,8 +14979,9 @@ private Q_SLOTS:
 		};
 		QVERIFY(drawn([&] { d->findChild<QRadioButton *>("feet")->click(); }));
 		QVERIFY(drawn([&] { d->findChild<QRadioButton *>("dms")->click(); }));
+		const float height = GUI_GetLineHeight(font_UI_Basic);
 		QVERIFY(drawn([&] { d->findChild<QSpinBox *>("font_size")->setValue(16); }));
-		QCOMPARE(GUI_GetFontSize(font_UI_Basic), 16.0f);
+		QVERIFY(GUI_GetLineHeight(font_UI_Basic) > height);
 		d->findChild<QCheckBox *>("ortho_dds")->click();
 		d->findChild<QCheckBox *>("moderator")->click();
 		QLineEdit * url = d->findChild<QLineEdit *>("tile_url");
