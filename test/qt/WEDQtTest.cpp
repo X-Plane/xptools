@@ -17706,7 +17706,7 @@ private Q_SLOTS:
 
 		// Another key comes before the release
 		tree.Click("T0");
-		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList("Clear"));
+		QCOMPARE(NewSteps(doc, [&] { HoldKey(doc, Qt::Key_Down, 4); doc.Key(Qt::Key_Delete); }), QStringList({ "Change Selection", "Clear" }));
 		QVERIFY(!doc.Find("T5") && doc.Find("T4") && doc.Find("T6"));
 		SendKey(doc, QEvent::KeyRelease, Qt::Key_Down);
 
