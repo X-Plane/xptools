@@ -40,7 +40,7 @@ private:
 	void			ChooseMode(int mode);					// the user did. The window can be gone after it, and we too
 	void			Refill(void);							// from mWidgets->refill
 	void			PickFile(const QModelIndex& at, bool all);
-	void			ShowMenu(const QPoint& where);			// in the table's viewport
+	void			ShowMenu(const QModelIndex& at, const QPoint& where);	// of this cell, there on the screen
 
 	GUI_Commander *				mParent;
 	WED_Archive *				mArchive;

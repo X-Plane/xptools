@@ -145,6 +145,8 @@ public:
 
 	std::function<void(const QModelIndex& at, bool all)>	on_file;	// a file is wanted for it. From the event loop
 
+	std::function<void(const QModelIndex& at, const QPoint& where)>	on_menu;	// its context menu is wanted, there on the screen
+
 	// Also opens the list of a choice, if a key or a click has begun the edit. Tab only goes to the box. A popup opens always. A file has no editor, see on_file.
 	using WED_EditView<QTableView>::edit;
 	bool	edit(const QModelIndex& at, EditTrigger trigger, QEvent * e) override;
@@ -152,6 +154,7 @@ public:
 
 protected:
 	void	changeEvent(QEvent * e) override;
+	void	contextMenuEvent(QContextMenuEvent * e) override;
 	void	currentChanged(const QModelIndex& now, const QModelIndex& before) override;
 	void	keyPressEvent(QKeyEvent * e) override;
 	void	mouseDoubleClickEvent(QMouseEvent * e) override;

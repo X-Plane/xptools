@@ -27796,19 +27796,19 @@ private Q_SLOTS:
 		QCOMPARE(width("09/27"), 30.0);
 
 		// Not all that opens the menu takes the focus from a field
-		auto menu_key = [&]
+		auto menu_event = [&]
 		{
 			const QPoint at = p.table->viewport()->mapFrom(p.table->window(), p.At(p.Find("09/27", "Width")));
-			QContextMenuEvent e(QContextMenuEvent::Keyboard, at, p.table->viewport()->mapToGlobal(at));
+			QContextMenuEvent e(QContextMenuEvent::Mouse, at, p.table->viewport()->mapToGlobal(at));
 			QCoreApplication::sendEvent(p.table->viewport(), &e);
 		};
 		QVERIFY(p.Type("09/27", "Width", "31"));
-		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WithMenu(menu_key, [&](QMenu *) { QCOMPARE(width("09/27"), 31.0); QVERIFY(!p.Field()); })); }), QStringList("Change Width"));
+		QCOMPARE(NewSteps(doc, [&] { QVERIFY(WithMenu(menu_event, [&](QMenu *) { QCOMPARE(width("09/27"), 31.0); QVERIFY(!p.Field()); })); }), QStringList("Change Width"));
 		doc.w->HandleCommand(gui_Undo);
 
 		// Another selection while the menu is open: the cell is gone, and nothing happens
 		const string before = doc.Content();
-		QVERIFY(WithMenu(menu_key, [&](QMenu * menu)
+		QVERIFY(WithMenu(menu_event, [&](QMenu * menu)
 		{
 			SelectThings(doc, { "Tower", "Hangar" });
 			QTRY_VERIFY(p.IsRight());
@@ -27819,6 +27819,46 @@ private Q_SLOTS:
 		QCOMPARE(width("04/22"), 30.0);
 		SelectThings(doc, { "09/27", "04/22", "Hangar" });
 		QVERIFY(doc.Content() == before);
+	}
+
+	void menuKeyInTheTable()								// opens the menu of the current cell, wherever the headers move it, and also if it is out of view
+	{
+		Doc doc = NewDoc();
+		RUNWAYS(doc);
+		SelectThings(doc, { "09/27", "04/22" });
+		PropertyPanel p(doc);
+		PANEL(p);
+		p.table->setFocus();
+		QTRY_VERIFY(p.table->hasFocus());
+		const char * const names[] = { "09/27", "04/22" };
+		for (bool scrolled : { false, true })
+			for (int n = 0; n < 2; ++n)
+			{
+				const double wanted = StoredIn(doc.Find(names[n]), "line.width").asDouble();
+				p.table->setCurrentIndex(p.Find(names[n], "Width"));
+				if (scrolled)
+				{
+					p.table->scrollToBottom();
+					QVERIFY(!p.table->viewport()->rect().contains(p.table->visualRect(p.table->currentIndex())));
+				}
+				QCOMPARE(NewSteps(doc, [&]
+				{
+					QVERIFY(WithMenu([&]
+					{
+						QContextMenuEvent e(QContextMenuEvent::Keyboard, QPoint(), QPoint(), Qt::NoModifier);		// Qt finds the place, as at the real key
+						QCoreApplication::sendEvent(p.Window(), &e);
+					}, [&](QMenu * menu)
+					{
+						const QRect cell = p.table->visualRect(p.table->currentIndex());
+						if (QGuiApplication::platformName() != "wayland") QVERIFY(QRect(p.table->viewport()->mapToGlobal(cell.topLeft()), cell.size()).contains(menu->pos()));
+						menu->setActiveAction(menu->actions()[0]);
+						QTest::keyClick(menu, Qt::Key_Return);
+					}));
+				}), QStringList("Change Width"));
+				QCOMPARE(StoredIn(doc.Find(names[!n]), "line.width").asDouble(), wanted);
+				doc.w->HandleCommand(gui_Undo);
+				QTRY_VERIFY(p.IsRight());
+			}
 	}
 
 	void copyToAllNotPossible()

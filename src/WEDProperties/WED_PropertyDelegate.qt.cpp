@@ -10,6 +10,7 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QContextMenuEvent>
 #include <QFrame>
 #include <QHeaderView>
 #include <QInputMethodEvent>
@@ -889,6 +890,16 @@ void	WED_PropertyView::changeEvent(QEvent * e)
 {
 	WED_EditView::changeEvent(e);
 	if (e->type() == QEvent::FontChange) SetSizes();
+}
+
+void	WED_PropertyView::contextMenuEvent(QContextMenuEvent * e)
+{
+	if (!on_menu) return;
+	// The Menu key is for the current cell. Its event has a place that is off by the headers, as Qt sends it to the table and not to the viewport.
+	const bool key = e->reason() == QContextMenuEvent::Keyboard;
+	const QModelIndex at = key ? currentIndex() : indexAt(e->pos());
+	if (key) scrollTo(at);
+	on_menu(at, key ? viewport()->mapToGlobal(visualRect(at).center()) : e->globalPos());
 }
 
 void	WED_PropertyView::currentChanged(const QModelIndex& now, const QModelIndex& before)

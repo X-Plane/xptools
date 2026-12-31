@@ -124,8 +124,7 @@ WED_PropertyPanel::WED_PropertyPanel(XWin * window, GUI_Commander * parent, WED_
 	QPointer<QObject> alive(focus);							// the widgets live longer than we
 	box->on_visible = [this, alive] { if (alive) mWidgets->refill.start(); };		// not now: it can end an edit, and Qt is in the middle of a layout
 	table->on_file = [this, alive](const QModelIndex& at, bool all) { if (alive) PickFile(at, all); };
-	table->setContextMenuPolicy(Qt::CustomContextMenu);
-	QObject::connect(table, &QWidget::customContextMenuRequested, focus, [this](const QPoint& where) { ShowMenu(where); });
+	table->on_menu = [this, alive](const QModelIndex& at, const QPoint& where) { if (alive) ShowMenu(at, where); };
 	mWidgets->refill.setSingleShot(true);
 	mWidgets->refill.setInterval(0);
 	QObject::connect(&mWidgets->refill, &QTimer::timeout, focus, [this] { Refill(); });
@@ -268,11 +267,10 @@ static bool	CanCopy(const WED_PropertyCell& cell)
 	return !(cell.info.exclusive && values.size() > 1) && (values.empty() || *values.begin() > 0);		// WED_WriteProperty takes none with several, or without a name
 }
 
-void	WED_PropertyPanel::ShowMenu(const QPoint& where)
+void	WED_PropertyPanel::ShowMenu(const QModelIndex& at, const QPoint& where)
 {
 	WED_PropertyModel * model = mWidgets->model;
 	WED_PropertyView * table = mWidgets->table;
-	QModelIndex at = table->indexAt(where);
 	if (!at.isValid() || XWinQtLoop::IsRunning() || QGuiApplication::mouseButtons() & Qt::LeftButton) return;
 	const int id = model->GetID(at.column());				// both for later: the table can be filled again meanwhile
 	const string name = model->GetName(at.row());
@@ -303,7 +301,7 @@ void	WED_PropertyPanel::ShowMenu(const QPoint& where)
 		return;
 	}
 	im->popup = menu;
-	menu->popup(table->viewport()->mapToGlobal(where));
+	menu->popup(where);
 }
 
 void	WED_PropertyPanel::ReceiveMessage(
