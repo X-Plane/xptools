@@ -2660,13 +2660,13 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - Helpers of one area are in its file, all others in `WEDQtTest.h`. What was `static` is `inline` there, so that all files share one `sAlerts`.
 - **Reverse:** the commit.
 
-## 475. What the user has done to the panels is still found by comparing layouts (2026-12-31, part 11, a test that failed now and then)
+## 475. What the user has done to the panels is still found by comparing layouts (2027-01-01, part 11, a test that failed now and then)
 
 - **Seen:** on Wayland the layout was sometimes stored after `XWin::Resize` of a maximized window, though the user had changed nothing. That call hides the window, changes its size and shows it again.
-- **Cause:** if a panel has asked for another size just before (`updateGeometry`), Qt's layout waits for a `LayoutRequest`. `QWidget::show` doesn't wait: it lays out the panels at once, for the new size, and sends the `Resize` after that. We looked at the layout
+- **Cause:** if something in the window has asked for another size just before (`updateGeometry`), Qt's layout waits for a `LayoutRequest`. What that was in the failed runs we don't know, only that the layout was waiting in each. `QWidget::show` doesn't wait: it lays out the panels at once, for the new size, and sends the `Resize` after that. We looked at the layout
   only at the `Resize`, saw another one than before, and took it for the user's. On a busy system the `LayoutRequest` is late more often: 43 of 240 with eight at once and eight busy processes beside them.
 - **Choice:** `XWinQtImpl::ShowWindow` looks before `show()` and takes over what it finds after it, if the user had changed nothing until then. It did that already when a window is shown for the first time.
 - **Not chosen: follow what the user does, instead of comparing.** Qt has no signal for a dragged separator. `visibilityChanged` also comes when the window is hidden, and `dockLocationChanged` from code as well. So it needs the mouse events of the window, a list
   of all other ways, and a flag for our own calls. That is more code, and a way that is forgotten loses a layout of the user, where comparing at worst stores one too many.
-- **What users notice:** nothing. Today WED calls `XWin::Resize` only before a document window is shown for the first time.
+- **What users notice:** nothing. WED calls `XWin::Resize` for a document window only in its constructor, before it is shown. The window of the 3D preview has no panels.
 - **Reverse:** `untouched` in `XWinQtImpl::ShowWindow`.
