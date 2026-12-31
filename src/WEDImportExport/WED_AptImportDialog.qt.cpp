@@ -1,5 +1,6 @@
 #include "WED_AptImportDialog.h"
 #include "ISelection.h"
+#include "PlatformUtils.h"
 #include "WED_Airport.h"
 #include "WED_AptIE.h"
 #include "WED_DialogUtils.qt.h"

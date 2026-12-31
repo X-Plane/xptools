@@ -24,7 +24,9 @@
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+#include <map>
 #include <memory>
+#include <utility>
 
 static QString	sUser, sPassword, sComment;						// of the last upload, until WED ends
 static map<pair<string, int>, QString>	sUncertain;				// airports that may have arrived although WED never got an ID: document and object ID. Until WED ends or an upload succeeds.
