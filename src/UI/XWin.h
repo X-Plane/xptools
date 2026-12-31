@@ -136,7 +136,6 @@ public:
 			bool			HasKnownPosition(void) const;	// false on Wayland: GetWindowLoc means nothing there
 			// Changes a place for MoveTo and Resize so that the window is entirely on one screen, unless it covers more than one.
 			void			LimitToScreen(int& x, int& y, int& width, int& height) const;
-			void			SetCursorShape(int cursor);		// gui_Cursor_*
 			// For windows made of Qt widgets: replaces the content by widget, which gets all input itself, so none of the callbacks for mouse,
 			// keys, drags and drawing are called. Resized, Activate, Closed, Timer and the menus are as ever. The window owns widget.
 			// The first field gets the focus.
@@ -198,9 +197,6 @@ public:
 	virtual bool			WantsRefusedArrows(void) { return false; }
 	// False if keys only move things here. Input methods then leave them alone; Plasma's takes a held key to offer accents.
 	virtual bool			HasTextInput(void) { return true; }
-
-	// Asked when the mouse rests. Return 1 to show msg until the mouse leaves bounds (left, top, right, bottom).
-	virtual int				CalcHelpTip(int x, int y, int bounds[4], string& msg) { return 0; }
 
 			XWinQtImpl *	mImpl;
 

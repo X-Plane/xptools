@@ -160,9 +160,6 @@ public:
 	virtual	void		MouseUp  (int x, int y, int button) { 			}
 	virtual	int			ScrollWheel(int x, int y, int dist, int axis) { return 0; }
 
-	virtual	int			GetCursor(int x, int y) { return gui_Cursor_None; }
-	virtual	int			GetHelpTip(int x, int y, int tip_bounds[4], string& tip) { return 0; }
-
 
 private:
 
@@ -173,8 +170,6 @@ private:
 			GUI_Pane *	InternalMouseDown(int x, int y, int button);
 			GUI_Pane *	InternalMouseMove(int x, int y);
 			int			InternalMouseWheel(int x, int y, int dist, int axis);
-			int			InternalGetCursor(int x, int y);
-			int			InternalGetHelpTip(int x, int y, int tip_bounds[4], string& tip);
 
 			void		ParentResized(int inOldBounds[4], int inNewBounds[4]);
 

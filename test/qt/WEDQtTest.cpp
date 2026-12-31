@@ -299,18 +299,6 @@ public:
 	}
 };
 
-class DropPane : public ColorPane {
-public:
-	DropPane(GUI_Pane * parent, int l, int b, int r, int t) : ColorPane(parent, l, b, r, t, 0, 0, 0) { }
-
-	int					GetHelpTip(int x, int y, int b[4], string& tip) override
-	{
-		GetBounds(b);
-		tip = "a tip";
-		return 1;
-	}
-};
-
 // In a dialog with a WED_SearchTable
 static void	Search(QWidget * dialog, const QString& text)		{ dialog->findChild<QLineEdit *>("search")->setText(text); }
 
@@ -824,19 +812,6 @@ private Q_SLOTS:
 		string name;
 		int check = 0;
 		QVERIFY(!w.MenuQuery(gui_Save, name, check));
-	}
-
-	void helpTipBoundsAreFlipped()
-	{
-		TestWindow w;
-		DropPane pane(&w, 10, 20, 110, 60);
-		int b[4];
-		string tip;
-		XWin * x = &w;
-		QVERIFY(!x->CalcHelpTip(50, 50, b, tip));			// y down
-		QVERIFY(x->CalcHelpTip(50, 260, b, tip));
-		QCOMPARE(tip, string("a tip"));
-		QCOMPARE(vector<int>(b, b + 4), (vector<int>{ 10, 240, 110, 280 }));
 	}
 
 	void searchTable()

@@ -151,7 +151,6 @@ private:
 	bool			ContentEvent(QEvent * e);		// input. True if handled
 	void			KeyEvent(QKeyEvent * e);
 	void			FileDrag(QEvent * e);
-	void			HelpTip(const QPoint& where, const QPoint& global);
 };
 
 // The window of an XWin that a widget is in, also if the widget's panel floats. Null if there is none.

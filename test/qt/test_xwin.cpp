@@ -22,7 +22,6 @@
 #include <QDrag>
 #include <QElapsedTimer>
 #include <QGridLayout>
-#include <QHelpEvent>
 #include <QLineEdit>
 #include <QLabel>
 #include <QMenu>
@@ -39,7 +38,6 @@
 #include <QTabBar>
 #include <QToolBar>
 #include <QToolButton>
-#include <QToolTip>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -65,7 +63,6 @@ public:
 	std::function<void()>	on_down, on_drag, on_up, on_closed, on_timer;
 	bool					close_result = false;
 	int						key_result = 1;
-	int						tip_bounds[4] = { 0, 0, 0, 0 };		// if not empty, there is a tip
 
 	void	Timer(void) override					{ log << "timer"; if (on_timer) on_timer(); }
 	bool	Closed(void) override					{ log << "closed"; if (on_closed) on_closed(); return close_result; }
@@ -99,13 +96,6 @@ public:
 		return key_result;
 	}
 	int		HandleMenuCmd(xmenu, int) override		{ return 0; }
-	int		CalcHelpTip(int x, int y, int bounds[4], string& msg) override
-	{
-		if (tip_bounds[2] == 0) return 0;
-		for (int n = 0; n < 4; ++n) bounds[n] = tip_bounds[n];
-		msg = "a tip";
-		return 1;
-	}
 
 	QPoint	down_at, up_at;
 	long	last_vk = 0, last_flags = 0;
@@ -1314,7 +1304,7 @@ private Q_SLOTS:
 		QTest::addColumn<QString>("where");
 		QTest::addColumn<bool>("nested");
 		for (const char * s : { "down", "drag", "up", "move", "key", "key wheel", "wheel", "resized", "resize call", "activate", "update",
-								"update now", "timer", "drag enter", "drag over", "drag leave", "files", "tip", "closed" })
+								"update now", "timer", "drag enter", "drag over", "drag leave", "files", "closed" })
 		{
 			QTest::newRow(s) << s << false;
 			if (!QString(s).startsWith("update"))		// no nested loops while drawing
@@ -1367,7 +1357,6 @@ private Q_SLOTS:
 			void DragOver(int, int) override				{ Die("drag over"); }
 			void DragLeave(void) override					{ Die("drag leave"); }
 			void ReceiveFiles(const vector<string>&, int, int) override	{ Die("files"); }
-			int  CalcHelpTip(int, int, int *, string&) override			{ Die("tip"); return 0; }
 			bool Closed(void) override						{ Die("closed"); return true; }
 		};
 		Doomed * w = new Doomed;
@@ -1405,11 +1394,6 @@ private Q_SLOTS:
 			QDragLeaveEvent leave;
 			for (QEvent * e : std::initializer_list<QEvent *>{ &enter, &over, &leave })
 				if (host) QCoreApplication::sendEvent(host->content, e);
-		}
-		else if (where == "tip")
-		{
-			QHelpEvent e(QEvent::ToolTip, kSpot, host->mapToGlobal(kSpot));
-			QCoreApplication::sendEvent(host->content, &e);
 		}
 		else
 			for (int n = 0; n < 2; ++n)
@@ -1980,37 +1964,6 @@ private Q_SLOTS:
 		QCOMPARE(w.log.first(), QString("drag enter"));
 		QCOMPARE(w.log.last(), QString("drag leave"));
 		QVERIFY(w.log.filter("file ").isEmpty());
-	}
-
-	void helpTip()
-	{
-		TestWin w;
-		QVERIFY(w.Open());
-		(void) QTest::qWaitForWindowActive(w.Window());		// can come late on Wayland, and Qt hides a tip then
-		QHelpEvent e(QEvent::ToolTip, kSpot, w.mImpl->mapToGlobal(kSpot));
-		QCoreApplication::sendEvent(w.mImpl->content, &e);
-		QVERIFY(!QToolTip::isVisible());
-		int b[4] = { 80, 80, 140, 120 };
-		std::copy(b, b + 4, w.tip_bounds);
-		QCoreApplication::sendEvent(w.mImpl->content, &e);
-		QTRY_VERIFY(QToolTip::isVisible());		// Windows fades it in
-		QCOMPARE(QToolTip::text(), QString("a tip"));
-		w.Move(QPoint(135, 115));
-		QTest::qWait(400);
-		QVERIFY(QToolTip::isVisible());
-		w.Move(QPoint(150, 115));
-		QTRY_VERIFY(!QToolTip::isVisible());
-	}
-
-	void cursorShape()
-	{
-		TestWin w;
-		w.SetCursorShape(gui_Cursor_Resize_H);
-		QCOMPARE(w.mImpl->content->cursor().shape(), Qt::SizeHorCursor);
-		w.SetCursorShape(gui_Cursor_Resize_V);
-		QCOMPARE(w.mImpl->content->cursor().shape(), Qt::SizeVerCursor);
-		w.SetCursorShape(gui_Cursor_Arrow);
-		QCOMPARE(w.mImpl->content->cursor().shape(), Qt::ArrowCursor);
 	}
 
 	//-------------------------------------------------------------------------------------------------- panels

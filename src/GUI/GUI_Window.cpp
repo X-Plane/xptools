@@ -175,7 +175,6 @@ void			GUI_Window::ClickDrag(int inX, int inY, int inButton)
 void		GUI_Window::ClickMove(int inX, int inY)
 {
 	this->InternalMouseMove(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow));
-	SetCursorShape(this->InternalGetCursor(Client2OGL_X(inX, mWindow), Client2OGL_Y(inY, mWindow)));
 }
 
 void			GUI_Window::MouseWheel(int inX, int inY, int inDelta, int inAxis)
@@ -358,21 +357,4 @@ void		GUI_Window::GetMouseLocNow(int * out_x, int * out_y)
 bool		GUI_Window::IsKeyPressedNow(int virtualKey)
 {
 	return XWin::IsKeyDown(virtualKey);
-}
-
-int			GUI_Window::CalcHelpTip(int x, int y, int bounds[4], string& msg)
-{
-	x = Client2OGL_X(x, mWindow);
-	y = Client2OGL_Y(y, mWindow);
-	if (this->InternalGetHelpTip(x, y, bounds, msg))
-	{
-		bounds[0] = OGL2Client_X(bounds[0], mWindow);
-		bounds[1] = OGL2Client_Y(bounds[1], mWindow);
-		bounds[2] = OGL2Client_X(bounds[2], mWindow);
-		bounds[3] = OGL2Client_Y(bounds[3], mWindow);
-		swap(bounds[3], bounds[1]);
-		return 1;
-	}
-	else
-		return 0;
 }

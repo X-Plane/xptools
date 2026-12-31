@@ -112,8 +112,6 @@ private:
 	int				mLimit[2];				// width and height as SetBoundsSafe set them
 	std::chrono::steady_clock::time_point	mDrawnAt;	// the first time
 
-	virtual int					CalcHelpTip(int x, int y, int bounds[4], string& msg);
-
 	GUI_GraphState	mState;
 	float			mClearColorRGBA[4];
 	bool			mClearDepth;

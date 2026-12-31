@@ -10,7 +10,6 @@
 #include <QDockWidget>
 #include <QElapsedTimer>
 #include <QEventLoop>
-#include <QHelpEvent>
 #include <QLayout>
 #include <QMenu>
 #include <QMenuBar>
@@ -24,10 +23,8 @@
 #include <QScreen>
 #include <QStyle>
 #include <QThread>
-#include <QToolTip>
 #include <QUrl>
 #include <QWindow>
-#include <limits.h>
 
 static set<XWinQtImpl *>	sWindows;				// those with an XWin
 static int					sBusy = 0;				// number of XWinQtBusy
@@ -665,12 +662,6 @@ bool	XWinQtImpl::ContentEvent(QEvent * e)
 		if (file_drops)	FileDrag(e);
 		else			e->ignore();
 		return true;
-	case QEvent::ToolTip:
-		{
-			QHelpEvent * h = static_cast<QHelpEvent *>(e);
-			HelpTip(h->pos(), h->globalPos());
-		}
-		return true;
 	default:
 		return false;
 	}
@@ -746,18 +737,6 @@ void	XWinQtImpl::FileDrag(QEvent * e)
 	case QEvent::DragMove:	owner->DragOver(mouse[0], mouse[1]);				break;
 	default:				owner->ReceiveFiles(files, mouse[0], mouse[1]);		break;
 	}
-}
-
-void	XWinQtImpl::HelpTip(const QPoint& where, const QPoint& global)
-{
-	XWinQtKeep keep(this);
-	if (XWin::IsBusy()) return;
-	int b[4] = { 0, 0, 0, 0 };
-	string msg;
-	if (owner->CalcHelpTip(where.x(), where.y(), b, msg) && !msg.empty())
-		QToolTip::showText(global, QString::fromStdString(msg), content, QRect(QPoint(b[0], b[1]), QPoint(b[2], b[3])), INT_MAX);
-	else
-		QToolTip::hideText();
 }
 
 //---------------------------------------------------------------------------------------------------------------------------------------
@@ -1004,12 +983,3 @@ bool	XWin::IsKeyDown(int vk)			{ return XQtKeyTracker::Get().IsDown(vk); }
 int		XWin::LiveModifiers(void)		{ return XQt_LiveModifiers(); }
 
 void	XWin::SetWidget(QWidget * widget)	{ mImpl->SetWidget(widget); }
-
-void	XWin::SetCursorShape(int cursor)
-{
-	switch(cursor) {
-	case gui_Cursor_Resize_H:	mImpl->content->setCursor(Qt::SizeHorCursor);	break;
-	case gui_Cursor_Resize_V:	mImpl->content->setCursor(Qt::SizeVerCursor);	break;
-	default:					mImpl->content->setCursor(Qt::ArrowCursor);		break;
-	}
-}
