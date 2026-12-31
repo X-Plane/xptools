@@ -178,10 +178,6 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#handles-icontrolhandles-an
 Never deletes GL textures for tiles.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
-### Map tool prefs truncate doubles
-`WED_MapPane::FromPrefs` reads `prop_Double` tool prefs with `atoi`.
-See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
-
 ### Runway-marking validation stops at the first runway-group polygon
 `WED_ValidateATCRunwayChecks.cpp`: `if(lg <= group_RunwaysEnd) break;` should be `continue`.
 See [wed-validation.md](knowledge/wed-validation.md).

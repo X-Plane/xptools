@@ -2343,3 +2343,10 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** it stays open until the keyboard goes elsewhere, for example with Return, Escape or a click on the map. That also holds with the keyboard in an option of the first row: there is one simple rule for the bar.
 - **Left to Qt:** a click on ">>" closes the row, also while something is typed in it. The value is written then.
 - **Reverse:** `OptionsBar` in `WED_MapFrame.qt.cpp`, a `QToolBar` instead.
+
+## 380. What isn't a number in the prefs of a tool counts as before (2026-12-31, part 10, task 7)
+
+- **Question:** numbers of the tools' options are now read with their decimals and unit. What about text that no WED should have written: "45,5", "20 km", "nan", "inf"?
+- **Choice:** as older versions read it, except for the decimals: what follows the number is ignored unless it is exactly the other unit of a length, and "nan" and "inf" are 0. So no tool gets a number that isn't finite.
+- **Not chosen:** the tool's default for such a value. It is saner than 0, but another result than before for the same file.
+- **Reverse:** in `WED_MapPane::FromPrefs`, no `SetNthProperty` for such a value.

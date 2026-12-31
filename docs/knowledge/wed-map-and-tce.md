@@ -27,7 +27,10 @@
 **Tool palette registration uses parallel arrays**
 
 - **`mTools` index, `map_tools.png` cell, and `kToolKeys` must stay in step.** `GUI_ToolBar` numbers cell `n` as `x + y*2`, with row 0 at the bottom. `map_tools.png` is two copies of the grid side by side: the left half is normal and the right half is selected. `TOOLICON_ROWS`, the `Assert(mTools.size() == 2 * TOOLICON_ROWS)`, and the `kToolKeys[2*TOOLICON_ROWS]` table (two keys per row) all have to agree. The mapping was broken once already (`55835ef6a`, "fix tools shortcut key assignment"). A `NULL` entry makes a disabled placeholder cell.
-- **Tool names are preference keys.** `WED_MapPane::ToPrefs/FromPrefs` save every tool property as `map_<ToolName>_<prop_name>`. Renaming a tool or a tool property drops users' saved settings. `FromPrefs` parses `prop_Double` with `atoi`, so saved fractional tool values come back truncated.
+- **Tool names are preference keys.** `WED_MapPane::ToPrefs/FromPrefs` save every tool property as `map_<ToolName>_<prop_name>`. Renaming a tool or a tool property drops users' saved settings. They go into the document and into WED's own preferences, from which new documents take them.
+  - A length (`units` "ft" or "m") is stored as the user sees it, with its unit: `32.808400 ft`. `FromPrefs` converts it if the other unit is chosen now. A number without a unit is from an older WED and counts in the present one. Older versions read all numbers with `atoi`, up to the point, so the number has to stay in front.
+  - Options that are hidden just now (`prop_name` ".") are neither written nor read, and have their default in the next session. Older versions wrote all of them as `map_<ToolName>_.`; that key stays in a document that has it, and nothing reads it.
+  - An empty value counts as none, so the default comes back. Enums are stored as their number in the running WED, not by description: a new value in an enum shifts those of all enums after it.
 - **`WED_Map::Draw` dereferences `mTool` unconditionally** when it draws the scale bar (`cur->mZoomer->GetPPM()`). `WED_MapPane` passes `SetTool(mTools[0])` (NULL), and the following `mToolbar->SetValue(mTools.size()-2)` broadcasts and selects the Vertex tool before the first draw. Do not leave the map without a tool.
 
 **Coordinates and precision**

@@ -1517,6 +1517,7 @@ private Q_SLOTS:
 #include "WED_MetaDataDefaults.h"
 #include "WED_Menus.h"
 #include "WED_MapPane.h"
+#include "IDocPrefs.h"
 #include "WED_ObjPlacement.h"
 #include "WED_RampPosition.h"
 #include "WED_TowerViewpoint.h"
@@ -24498,6 +24499,309 @@ private Q_SLOTS:
 		delete o.option;
 		QTest::qWait(50);
 		QCOMPARE(o.tool.writes, 1);
+	}
+
+private:
+	struct StoredOptions : public IDocPrefs {					// prefs without a document
+		map<string, string>		all;
+		int		ReadIntPref(const char * key, int def, unsigned) override						{ return all.count(key) ? atoi(all[key].c_str()) : def; }
+		void	WriteIntPref(const char * key, int value, unsigned) override					{ all[key] = to_string(value); }
+		double	ReadDoublePref(const char * key, double def, unsigned) override					{ return all.count(key) ? atof(all[key].c_str()) : def; }
+		void	WriteDoublePref(const char * key, double value, unsigned) override				{ all[key] = to_string(value); }
+		string	ReadStringPref(const char * key, const string& def, unsigned) override			{ return all.count(key) ? all[key] : def; }
+		void	WriteStringPref(const char * key, const string& value, unsigned) override		{ all[key] = value; }
+		void	ReadIntSetPref(const char *, set<int>&) override								{ }
+		void	WriteIntSetPref(const char *, const set<int>&) override							{ }
+	};
+
+	// What a WED wrote before lengths got their unit: in a new package, and after each option was changed over MCP. In meters.
+	// Choices are stored as the numbers that they have in the running WED, so a new one in an enum changes those behind it.
+	struct OptionInFile { const char * key, * usual, * other; };
+	static const vector<OptionInFile>&	OptionsInFile(void)
+	{
+		static const vector<OptionInFile> all = {
+			{ "Airport Beacon_Kind", "133", "135" },
+			{ "Autogen_Autogen Height", "10.000000", "12.500000" },
+			{ "Autogen_Resource", "", "lib/a b/one, two.ags" },
+			{ "Boundary_.Markings", "", "138,160" },
+			{ "Boundary_Lights", "", "160" },
+			{ "Boundary_Markings", "", "138" },
+			{ "Exclusion Polys_Exclusion", "", "174,176" },
+			{ "Exclusion Zones_Exclusions", "", "175,177" },
+			{ "Facades_Height", "10.000000", "17.250000" },
+			{ "Facades_Pick Walls", "1", "0" },
+			{ "Facades_Resource", "", "lib/a & \"b\".fac" },
+			{ "Forests_Density", "1.000000", "0.750000" },
+			{ "Forests_Resource", "", "lib/f.for" },
+			{ "Helipad_Edge Lights", "16", "15" },
+			{ "Helipad_Markings", "131", "131" },
+			{ "Helipad_Roughness", "0.250000", "0.500000" },
+			{ "Helipad_Shoulder", "86", "91" },
+			{ "Helipad_Surface", "49", "30" },
+			{ "Hole_.Markings", "", "138,160" },
+			{ "Hole_Lights", "", "160" },
+			{ "Hole_Markings", "", "138" },
+			{ "Light Fixture_Approach Angle", "3.000000", "3.250000" },
+			{ "Light Fixture_Fixture Type", "63", "64" },
+			{ "Lines_Resource", "", "lib/l.lin" },
+			{ "Objects_Object", "", "lib/o.obj" },
+			{ "Objects_Show with", "810", "812" },
+			{ "Objects_max Heading", "0.000000", "355.500000" },
+			{ "Objects_min Heading", "0.000000", "10.500000" },
+			{ "Polygons_Heading", "0.000000", "45.500000" },
+			{ "Polygons_Resource", "", "lib/p.pol" },
+			{ "Polygons_Use Texture Map - Orthophoto", "0", "1" },
+			{ "Ramp Start_Airlines", "", "ual aal" },
+			{ "Ramp Start_Equipment Type", "", "193,196" },
+			{ "Ramp Start_Ramp Operation Type", "756", "758" },
+			{ "Ramp Start_Ramp Start Type", "203", "204" },
+			{ "Ramp Start_Size", "753", "751" },
+			{ "Roads_Layer", "0", "1" },
+			{ "Roads_Name", "N", "A 1" },
+			{ "Roads_Resource", "lib/g10/roads.net", "lib/r.net" },
+			{ "Roads_Slop", "10", "12" },
+			{ "Roads_Type", "100", "55" },
+			{ "Runway_Appch", "81", "74" },
+			{ "Runway_Center", "1", "0" },
+			{ "Runway_Dist", "1", "0" },
+			{ "Runway_Edge", "7", "8" },
+			{ "Runway_Marks", "119", "119" },
+			{ "Runway_REIL", "10", "10" },
+			{ "Runway_Rough", "0.250000", "0.100000" },
+			{ "Runway_Shoulder", "86", "86" },
+			{ "Runway_Surface", "49", "30" },
+			{ "Runway_TDZL", "0", "1" },
+			{ "Sealane_Buoys", "1", "0" },
+			{ "Shapes_Property Text", "", "x=1" },
+			{ "Sign_Size", "19", "18" },
+			{ "Sign_Style", "24", "24" },
+			{ "Sign_Text", "{@L}A", "{@Y}B{@@}{@R}1" },
+			{ "Strings_Resource", "", "lib/s.str" },
+			{ "Strings_Spacing", "5.000000", "7.500000" },
+			{ "Taxi Routes_Allowed Vehicles", "208", "208" },
+			{ "Taxi Routes_Arrival", "", "280,406" },
+			{ "Taxi Routes_Departure", "", "280" },
+			{ "Taxi Routes_ILS", "", "406" },
+			{ "Taxi Routes_Name", "N", "B 2" },
+			{ "Taxi Routes_Oneway", "1", "0" },
+			{ "Taxi Routes_Runway", "477", "678" },
+			{ "Taxi Routes_Size", "753", "751" },
+			{ "Taxi Routes_Slop", "10", "15" },
+			{ "Taxilines_.Markings", "", "138,160" },
+			{ "Taxilines_Lights", "", "160" },
+			{ "Taxilines_Markings", "", "138" },
+			{ "Taxiway_.Markings", "", "138,160" },
+			{ "Taxiway_Heading", "0.000000", "123.450000" },
+			{ "Taxiway_Lights", "", "160" },
+			{ "Taxiway_Markings", "", "138" },
+			{ "Taxiway_Pavement", "49", "30" },
+			{ "Taxiway_Roughness", "0.250000", "0.400000" },
+			{ "Tower Viewpoint_Tower Height", "25.000000", "12.300000" },
+			{ "Truck Destination_Truck Types", "", "212,218" },
+			{ "Truck Parking_Baggage Cars", "3", "5" },
+			{ "Truck Parking_Truck Type", "218", "212" },
+			{ "Vertex_Show Node Numbers", "0", "1" },
+			{ "Vertex_Snap To Vertices", "0", "1" },
+			{ "Windsock_Lit", "0", "1" },
+		};
+		return all;
+	}
+
+	// New documents take the options of the last one saved. This gives them the defaults, and at its end what there was.
+	struct DefaultOptions {
+		map<string, string>		old;
+		DefaultOptions()
+		{
+			map<string, string> none = { { "map_Taxi Routes_.", "" }, { "map_Truck Parking_.", "" } };
+			for (auto& o : OptionsInFile()) none[string("map_") + o.key] = "";
+			WED_Document::WriteGlobalPrefs();
+			for (auto& p : none) old[p.first] = GUI_GetPrefString("doc_prefs", p.first.c_str(), "");
+			Set(none);
+		}
+		~DefaultOptions()		{ Set(old); }
+		static void	Set(const map<string, string>& prefs)
+		{
+			WED_Document::WriteGlobalPrefs();
+			for (auto& p : prefs) GUI_SetPrefString("doc_prefs", p.first.c_str(), p.second.c_str());
+			XQt_MakeSharedCurrent();
+			WED_Document::ReadGlobalPrefs();
+		}
+	};
+
+	static PropertyVal_t	OptionOf(const Doc& doc, const char * tool, const char * name)
+	{
+		ChooseTool(doc, tool);
+		return OptionOf(doc, name);
+	}
+	static void	SetOption(const Doc& doc, const char * tool, const char * name, std::function<void(PropertyVal_t& val)> change)
+	{
+		PropertyVal_t val = OptionOf(doc, tool, name);
+		change(val);
+		WED_MapToolNew * t = doc.w->GetMapPane()->GetNthTool(doc.w->GetMapPane()->GetCurrentTool());
+		t->SetNthProperty(t->FindProperty(name), val);
+	}
+
+private Q_SLOTS:
+	void optionPrefs_data()
+	{
+		QTest::addColumn<bool>("changed");
+		QTest::newRow("defaults") << false;
+		QTest::newRow("others") << true;
+	}
+	void optionPrefs()										// the keys and values of older versions
+	{
+		QFETCH(bool, changed);
+		KeepSettings keep;
+		gIsFeet = 0;
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		StoredOptions prefs;
+		QStringList before, after;
+		for (auto& o : OptionsInFile())
+		{
+			if (changed) prefs.all[string("map_") + o.key] = o.other;
+			if (changed || strcmp(o.key, "Truck Parking_Baggage Cars"))		// hidden
+				before << QString("map_%1=%2").arg(o.key, changed ? o.other : o.usual);
+		}
+		doc.w->GetMapPane()->FromPrefs(&prefs);
+		prefs.all.clear();
+		doc.w->GetMapPane()->ToPrefs(&prefs);
+		for (auto& p : prefs.all)
+		{
+			const QString key = QString::fromStdString(p.first);
+			QString value = QString::fromStdString(p.second);
+			if (!key.startsWith("map_") || key.endsWith("_.")) continue;		// for those see optionPrefsHidden
+			if (QStringList({ "map_Autogen_Autogen Height", "map_Facades_Height", "map_Strings_Spacing" }).contains(key) && value.endsWith(" m")) value.chop(2);
+			after << key + "=" + value;
+		}
+		before.sort();
+		after.sort();
+		QCOMPARE(after, before);
+	}
+
+	void optionPrefsUnits_data()
+	{
+		QTest::addColumn<int>("saved");
+		QTest::addColumn<int>("opened");
+		for (int saved : { 0, 1 })
+			for (int opened : { 0, 1 }) QTest::addRow("%s, then %s", saved ? "feet" : "meters", opened ? "feet" : "meters") << saved << opened;
+	}
+	void optionPrefsUnits()									// a number of a tool is the same one in the next session
+	{
+		QFETCH(int, saved);
+		QFETCH(int, opened);
+		KeepSettings keep;
+		auto locale = qScopeGuard([old = QLocale()] { QLocale::setDefault(old); });
+		QLocale::setDefault(QLocale(QLocale::German, QLocale::Germany));
+		gIsFeet = 0;
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		SetOption(doc, "Facades", "Height", [](PropertyVal_t& v) { v.double_val = 10; });
+		SetOption(doc, "Strings", "Spacing", [](PropertyVal_t& v) { v.double_val = 7.5; });
+		SetOption(doc, "Autogen", "Autogen Height", [](PropertyVal_t& v) { v.double_val = 12.5; });
+		SetOption(doc, "Polygons", "Heading", [](PropertyVal_t& v) { v.double_val = 45.5; });
+		gIsFeet = saved;
+		doc.d->Save();
+		const string xml = ReadFile(doc.File());
+		CloseAll();
+		gIsFeet = opened;
+		Open(doc);
+		const auto is = [](double a, double b) { return fabs(a - b) < 0.0001; };
+		const Doc fresh = NewDoc();								// takes them from the preferences of WED
+		for (const Doc& d : { doc, fresh })
+		{
+			QCOMPARE(OptionOf(d, "Polygons", "Heading").double_val, 45.5);
+			if (opened) QVERIFY(is(OptionOf(d, "Facades", "Height").double_val, 32.8084));
+			gIsFeet = 0;
+			QVERIFY(is(OptionOf(d, "Facades", "Height").double_val, 10));
+			QVERIFY(is(OptionOf(d, "Strings", "Spacing").double_val, 7.5));
+			QVERIFY(is(OptionOf(d, "Autogen", "Autogen Height").double_val, 12.5));
+			gIsFeet = opened;
+		}
+		QCOMPARE(Attribute(xml, "map_Polygons_Heading"), string("45.500000"));
+		QCOMPARE(Attribute(xml, "map_Facades_Height"), string(saved ? "32.808400 ft" : "10.000000 m"));
+	}
+
+	void optionPrefsText_data()
+	{
+		QTest::addColumn<QString>("stored");
+		QTest::addColumn<int>("feet");
+		QTest::addColumn<double>("height");						// in the present unit
+		QTest::addColumn<double>("heading");					// has no unit
+		for (int feet : { 0, 1 })
+		{
+			const char * unit = feet ? "feet" : "meters";
+			QTest::addRow("older version, %s", unit) << "32.808399" << feet << 32.808399 << 32.808399;
+			QTest::addRow("whole, %s", unit) << "10" << feet << 10.0 << 10.0;
+			QTest::addRow("m, %s", unit) << "10.000000 m" << feet << (feet ? 32.8084 : 10.0) << 10.0;
+			QTest::addRow("ft, %s", unit) << "32.808399 ft" << feet << (feet ? 32.808399 : 10.0) << 32.808399;
+			QTest::addRow("another unit, %s", unit) << "20.5 km" << feet << 20.5 << 20.5;
+		}
+		QTest::newRow("comma") << "45,5" << 0 << 45.0 << 45.0;
+		QTest::newRow("negative") << "-3.5 m" << 0 << -3.5 << -3.5;
+		QTest::newRow("empty") << "" << 0 << 10.0 << 0.0;		// the defaults
+		for (const char * s : { "nan", "-nan(ind)", "inf m", "-inf", "1e999", "m", "ft 5" }) QTest::newRow(s) << s << 0 << 0.0 << 0.0;
+		QTest::newRow("large") << "1000000000000000000000.000000 m" << 0 << 1e21 << 1e21;
+		QTest::newRow("largest") << QString::number(1e300, 'f', 6) + " m" << 0 << 1e300 << 1e300;
+	}
+	void optionPrefsText()									// whatever is in the file, and it is the same after saving it again
+	{
+		QFETCH(QString, stored);
+		QFETCH(int, feet);
+		QFETCH(double, height);
+		QFETCH(double, heading);
+		KeepSettings keep;
+		gIsFeet = feet;
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		StoredOptions prefs;
+		for (const char * key : { "map_Facades_Height", "map_Polygons_Heading", "map_Facades_No Such Option", "map_No Such Tool_Height" }) prefs.all[key] = stored.toStdString();
+		const auto is = [](double a, double b) { return fabs(a - b) <= 0.0001 + fabs(b) * 1e-6; };
+		for (int n = 0; n < 2; ++n)
+		{
+			doc.w->GetMapPane()->FromPrefs(&prefs);
+			const double now[2] = { OptionOf(doc, "Facades", "Height").double_val, OptionOf(doc, "Polygons", "Heading").double_val };
+			QVERIFY2(is(now[0], height), qPrintable(QString::number(now[0])));
+			QVERIFY2(is(now[1], heading), qPrintable(QString::number(now[1])));
+			doc.w->GetMapPane()->ToPrefs(&prefs);
+		}
+	}
+
+	void optionPrefsHidden_data()
+	{
+		QTest::addColumn<bool>("older");
+		QTest::newRow("this version") << false;
+		QTest::newRow("older version") << true;					// it wrote all that are hidden with one key
+	}
+	void optionPrefsHidden()
+	{
+		QFETCH(bool, older);
+		KeepSettings keep;
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		const char * hidden[] = { "Runway", "Departure", "Arrival", "ILS", "Size" };
+		vector<PropertyVal_t> usual;
+		for (const char * name : hidden) usual.push_back(OptionOf(doc, "Taxi Routes", name));
+		const PropertyVal_t cars = OptionOf(doc, "Truck Parking", "Baggage Cars");
+		SetOption(doc, "Taxi Routes", "Name", [](PropertyVal_t& v) { v.string_val = "B 2"; });
+		SetOption(doc, "Taxi Routes", "Slop", [](PropertyVal_t& v) { v.int_val = 15; });
+		SetOption(doc, "Taxi Routes", "Oneway", [](PropertyVal_t& v) { v.int_val = 0; });
+		SetOption(doc, "Taxi Routes", "Allowed Vehicles", [](PropertyVal_t& v) { v.int_val = atc_Vehicle_Ground_Trucks; });
+		doc.d->Save();
+		const string file = doc.File();
+		if (!older) QVERIFY(ReadFile(file).find("_.\" value=") == string::npos);
+		CloseAll();
+		if (older) SetPrefs(file, { { "map_Taxi Routes_.", "4" }, { "map_Truck Parking_.", "4" } });
+		Open(doc);
+		QCOMPARE(OptionOf(doc, "Taxi Routes", "Allowed Vehicles").int_val, int(atc_Vehicle_Ground_Trucks));
+		QCOMPARE(OptionOf(doc, "Taxi Routes", "Name").string_val, string("B 2"));
+		QCOMPARE(OptionOf(doc, "Taxi Routes", "Slop").int_val, 15);
+		QCOMPARE(OptionOf(doc, "Taxi Routes", "Oneway").int_val, 0);
+		SetOption(doc, "Taxi Routes", "Allowed Vehicles", [](PropertyVal_t& v) { v.int_val = atc_Vehicle_Aircraft; });
+		for (int n = 0; n < 5; ++n) QVERIFY2(WED_SameValue(OptionOf(doc, "Taxi Routes", hidden[n]), usual[n]), hidden[n]);
+		QVERIFY(WED_SameValue(OptionOf(doc, "Truck Parking", "Baggage Cars"), cars));
 	}
 private:
 	// A window with OpenGL content and the frame round it

@@ -411,3 +411,4 @@
 2026-12-31 | update | What a panel leaves goes to its neighbour, and heights after a drop are Qt's again; only properties beside another panel still get their width from the map → gui-framework.md, decisions 251 and 331
 2026-12-31 | update | `WED_MapFrame`: tool grid, options bar and tilt buttons as Qt widgets, not in the window yet; `XQtStyle` draws the ">>" of a tool bar in the color of the text → wed-map-and-tce.md, gui-framework.md, decisions 375 and 376
 2026-12-31 | fix | `WED_MapFrame`: the row behind ">>" stays open while the keyboard is in the bar, the Tab key follows the order of the options, and the tilt buttons have tool tips → wed-map-and-tce.md, decision 377
+2026-12-31 | fix | Options of the map's tools keep decimals and units in the prefs, and hidden ones aren't stored → wed-map-and-tce.md, decision 380; its entry in the punch list is gone
