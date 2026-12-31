@@ -687,7 +687,7 @@ But for `GUI_Clipboard`, none of these had a user in this repo before the port t
 - **Compiled into WED on Mac and Windows only, called by nobody:** `src/Network/` `PCSBSocketUDP.h`, `PCSBSocketUDP.lin.cpp`, `PCSBSocketUDP.win.cpp`.
 - **Pictures in every WED that no code names:** `line_ILSCriticalCenterW.png`, `line_BILSCriticalCenterW.png` (`src/WEDResources/line_types/`).
 - **Pictures that are only in the repo:** `checkbutton.png`, `pushbutton.png`, `radiobutton.png` and `handles/handle_arrowhead_lg.png`, each in a comment of `cmake/WED.cmake`.
-  Art source: `map_tools.psd`, still with the right half that `map_tools.png` had for the old toolbar.
+  Art sources: `map_tools.psd`, still with the right half that `map_tools.png` had for the old toolbar, `map_tools_blank.png`, `map_tools2_blank.png`.
 - **Headers that nothing includes:** `src/Utils/` `QuadTree.h`, `RTree2.h`, `UTL_interval.h`, `douglas_peuker.h`, and `XCull.h` with `XCull_inline.h`, which only include each other;
   `src/ObjEdit/` `OE_Globals.h`, `OE_Msgs.h`.
 - **In no target:** `src/DSF/DSFLib_TestGen.cpp`, `src/DSF/dsflib_013005.zip`, `src/ObjEdit/TASKLIST`, `src/WEDResources/` `rfui.rc` and `WED_Info.plist` (`cmake/Info.plist.in` is used),
