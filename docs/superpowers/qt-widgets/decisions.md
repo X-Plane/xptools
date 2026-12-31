@@ -155,6 +155,8 @@ One entry per open choice, in this form:
 
 ## 14. What a file keeps for the two splitters that are gone (2026-12-24, Task 5)
 
+**The splitters are all gone now, see 172.** What the file keeps for older versions is as here.
+
 - **Question:** older versions still read `window/main_split` and `window/prev_split`. What if they no longer fit the values beside them?
 - **Options:** always write them back; limit them only if they don't fit; compute new ones.
 - **Choice:** limit them. `main_split` leaves 100 pixels before `main_split2`, `prev_split` 100 below the height, or what the file had if that was
@@ -339,6 +341,8 @@ One entry per open choice, in this form:
 The plan of part 7 wanted its decisions from number 30 on. That number was taken by then, so they begin here.
 
 ## 31. No host for old panes (2026-12-25, part 7)
+
+**Part 9 needed no host either:** the texture editor is a page of the properties panel, see 325.
 
 - **Question:** the preview was a `GUI_Pane`, which only lives in a `GUI_Window`. How does it get into a panel?
 - **Options:** a widget that does for one root pane what `GUI_Window` does (frames, bounds, mouse, modifiers, tips, no commands during a drag); a drawing class without a window
@@ -1197,6 +1201,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 ## 117. The place of the splitter above the properties is only kept for older versions (2026-12-27, part 8, Task 8)
 
+**Changed by 174:** the properties get this share of the height again, in a document from an older version.
+
 - **Question:** `window/prop_split` places nothing any more. An older WED that opens the file still uses it.
 - **Choice:** it is written as it was read, as `main_split` and `prev_split` are. In a window that is now too low for it, 100 pixels are left above it, so that an older version shows both panes.
 - **Restore Frames** no longer sets it: that is about what this window shows.
@@ -1204,6 +1210,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reverse:** `OldSplit(mStoredSplit[2], ...)` in `WED_DocumentWindow.cpp`.
 
 ## 118. The properties have the whole height at the right (2026-12-27, part 8, Task 8)
+
+**Replaced by 174:** the hierarchy is above them.
 
 - **Choice:** the tabs of the properties take the room of the old hierarchy. The width stays, and so does its default, a third of the window.
 - **Looked at** in light and dark, in small and large windows, with the pictures from before beside them.
@@ -1227,6 +1235,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reverse:** `bad_files_t` in `WED_ResourceMgr`.
 
 ## 121. What of the old hierarchy's code goes, and what waits for part 9 (2026-12-27, part 8, Task 9)
+
+**What waited is gone,** also the header provider, see 270.
 
 - **Question:** the property tabs use the same table classes as the old hierarchy did.
 - **Options:** only what the plan names; everything no property tab can reach; or that, but without taking branches apart in a file that part 9 deletes.
@@ -1278,6 +1288,8 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 - **Reverse:** `WED_HierarchyModel::Fill`.
 
 ## 126. Taxi signs, and one name for many objects, only in the Selection tab (2026-12-28, part 8)
+
+**The signs are back in the tree, see 290.** One name for many objects stays in the table.
 
 - **Question:** what did the old table's name cell do that Qt's text field doesn't?
 - **Options:** build it again; leave it to the Selection tab, which still does it.
@@ -2260,6 +2272,45 @@ Decision 210 adds the file that WED may not replace.
 - **Choice:** the delegates draw the picture once more over it. The rest of the frame stays.
 - **Not chosen:** no frame for these cells. After Ctrl and an arrow it is all that shows where the keyboard is. A margin in the picture would move all signs, in every style.
 - **Reverse:** `WED_PictureOverFrame` and its two callers.
+
+## 325. The properties stay a table, with the map's modes as tabs above it (2026-12-31, part 9)
+
+- **Question:** what takes the place of the seven tabs, of which six were the same table?
+- **A table, not a form:** one compares runway ends, nodes and signs side by side, a column for each. A form for the whole selection is the later property inspector; `WED_PropertyEdit` and `MakeEditor` know no table, so it can use them.
+- **One table.** The tabs only say what the map shows and locks. The old WED filled six tables at each change.
+- **The mode belongs to the map,** with a command for each in View > Map Mode. Whatever changes it, also moderator mode, the tab follows. Before, the map changed and the tab was wrong.
+- **Short names on the tabs,** the full ones as tool tips. The maintainer chose tabs for now. A box would always fit, but takes two clicks and hides which modes there are.
+- **The texture editor is a page of the panel,** shown in the mode "Texture": it is of no use in another one. It has no host for old panes, which answers 31.
+- **Reverse:** another control for the mode: `MakeModes` and `SetShownMode` in `WED_PropertyPanel.qt.cpp`, nothing else knows that it is a `QTabBar`.
+
+## 326. Which editor a property has (2026-12-31, part 9)
+
+- **Numbers have a text field,** not a `QDoubleSpinBox`: that rounds what is typed to the digits that it shows, and its wheel and arrows change a value by accident.
+- **Roads are one list,** sorted by name, not one for the kind and one for its sidewalks. Typing the beginning of a name jumps there. Lines are one list with pictures; before, the plain and the black-edged ones were two columns.
+- **Locked and Hidden are check boxes** as every yes/no here. The lock and the eye are in the hierarchy.
+- **Several choices are ticked in one popup** and are one step. The old menu closed at each tick (160).
+- **Reverse:** `WED_PropertyDelegate::MakeEditor`.
+
+## 327. When a field opens, and when it is saved (2026-12-31, part 9)
+
+- **One click opens it,** as in the old table; F2 and typing do too, which is Qt's default. So a letter meant for a map tool can land in the current cell: `AnyKeyPressed` in the edit triggers of `WED_PropertyView` is the one to take away.
+- **Any loss of the focus saves,** also going to another window or program. That is Qt's default; the old field stayed open. For a runway its question can then come while WED is in the background.
+- **A value that is what it was makes no undo step,** and a field that was only opened changes nothing. The old WED made a step, and could round.
+- **Tab goes to the next object, then to the next row,** as Qt does it, and stops at check boxes. The old one went down first and skipped them.
+- **Reverse:** the edit triggers and `Clicked` of `WED_PropertyView`; the comparison in `WED_WriteProperty`.
+
+## 328. "Copy to All Selected Objects" is on the right mouse button (2026-12-31, part 9)
+
+- **Question:** Ctrl or Alt at the end of an edit gives the value to all selected objects, as before, but nothing on the screen says so.
+- **Choice:** the keys stay, and the menu of a cell offers the same. What can't be edited is skipped; the old WED wrote it.
+- **Reverse:** `WED_PropertyPanel`'s menu; the keys are in the delegate (156).
+
+## 329. The properties are as wide as their floating window needs (2026-12-31, part 9, Task 22)
+
+- **Question:** pulled off from the side, the panel had arrows at its tabs and "Texture" was cut off: a floating panel has a frame, and Qt gives it the width that it had at the side.
+- **Choice:** the frame is part of `WantedWidth`, so the right side is 2 pixels wider with Fusion.
+- **Not chosen:** to resize the panel when it floats. That is code against Qt, for each way it can happen.
+- **Reverse:** `WED_PropertyPanel::WantedWidth`.
 
 ## 330. A panel that the user docks into tabs is the front one (2026-12-31, hands-on check on the Mac)
 

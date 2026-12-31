@@ -407,12 +407,13 @@ Fix direction: `WED_HierarchyPanel::Reveal` once more when the tree is shown, if
 See [wed-ui-panes.md](knowledge/wed-ui-panes.md#hierarchy-panel-wed_hierarchypanel).
 
 ### Text tables share their double-click state
-The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table.
+The last click in `GUI_TextTable::CellMouseDown` is a function static shared by every text table. Only the options of the map's tools are such tables now,
+so it takes two quick clicks in two document windows. Goes away when these options are Qt widgets.
 See [gui-framework.md](knowledge/gui-framework.md).
 
 ### Table cell-edit trap holds raw pointers
 Tables in the window root's `mTrap` set are removed only by their own `TrapNotify`; deleting a
-table mid-edit leaves a dangling pointer for the next click.
+table mid-edit leaves a dangling pointer for the next click. That concerns the options of the map's tools only, which live as long as their window. Goes away with them.
 See [gui-framework.md](knowledge/gui-framework.md#table-editing-lifetime-gui_table--gui_texttable).
 
 ### File cache serves truncated downloads as valid
@@ -605,8 +606,8 @@ See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwin
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
-`dynamic_cast`. Culling only comes at each object. Selecting all 50 000 rows with Shift+End took 0.7 to 1 s: about as much for the map with its handles as for the six
-tables of properties of that time. Now there is one, and it looks at each property of each selected object once (`WED_PropertyModel::Fill`). That hasn't been measured here again.
+`dynamic_cast`. Culling only comes at each object. With Los Angeles from the Gateway (72 251 objects, 2026-12-31) selecting 22 386 of them takes
+0.43 to 0.50 s of CPU, all with the map, and 0.64 to 0.75 s in the WED with six tables.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 
 ### XGrinder: long converter output overflows the message buffer
@@ -704,12 +705,13 @@ WED target.
 
 ### Wire up the Texture tab's (WEDTCE) keys, commands and view persistence
 `WED_TextureEditor` has no keys for its tools ('v' and 'e' were planned), no menu commands, and forgets zoom and place when
-the document is closed. The code for that in the old pane was never called, and is gone with it.
+the document is closed. The code for that in the old pane (`tce/*` in the prefs) was never called, and is gone with it. After zooming, nothing brings the whole texture back but selecting
+something else or closing the document: with the panel in a larger place it stays as small as it was. A "fit" command would do.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#wedtce-where-it-really-differs-from-wedmap).
 
 ### GUI → WED layering violations
 `GUI/GUI_TextTable.cpp` includes `WED_UIDefs.h`, `WED_ToolUtils.h`, `WED_Sign_Editor.h`,
-`WED_Line_Selector.h`, `WED_Road_Selector.h`. Move the WED-specific editors/theming to the WED side (principle 8).
+`WED_Line_Selector.h`, `WED_Road_Selector.h`. Only the options of the map's tools need them still. Move the WED-specific editors/theming to the WED side (principle 8).
 See [wed-design-principles.md](knowledge/wed-design-principles.md#8-wed-is-strictly-layered-on-top-of-gui).
 
 ### Reverse and Rotate work twice if a polygon and its ring are both selected

@@ -271,6 +271,11 @@ on the archive. What each does with it:
 The same broadcast reaches `WED_DocumentWindow`, which updates the title's dirty mark, and the map
 and TCE (see [wed-map-and-tce.md](wed-map-and-tce.md)).
 
+### The properties in three layers
+1. `WED_PropertyEdit`: what a value is, how it reads and how it is written, as plain functions without Qt. Anything may use it; the hierarchy does.
+2. `WED_PropertyModel` (a table of IDs and names, which reads values when Qt asks) and `WED_PropertyDelegate` (the editors). `MakeEditor`, `SetEditor` and `GetEditor` need no table, so the hierarchy uses them for signs, and the options of the map's tools can.
+3. `WED_PropertyPanel`: the tabs, the table, the texture editor, and when the table is filled. Only the document window uses it.
+
 ### Reading and writing a property, without a UI (`WED_PropertyEdit.*`)
 What `WED_PropertyModel` is built on, and later the map's tool options. The hierarchy writes names with it.
 - `WED_WriteProperty` writes only where `can_edit` is set: not the world, not Locked or Hidden of a polygon's ring, not the name of a route on a runway.

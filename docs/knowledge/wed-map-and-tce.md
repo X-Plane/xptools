@@ -141,10 +141,11 @@ What `WED_PropertyPanel` shows in the mode "Texture". A `WED_TCE` without a pare
 - **`Detach` can come while a tool still works,** from a message of its own commit. The canvas keeps tools and `WED_TCE` alive until the call returns (`InUse`).
 - **A move without a button draws nothing:** no handle looks different under the mouse. Only the marquee depends on something outside the document, the modifier keys, and the canvas watches those for the whole application.
 - **What is neither** must call `EndDrag` first: a document that closes (`msg_DocWillClose`, before `IsDirty`), and a save or a write that isn't a dispatched command.
+  Commands aren't deferred until the button is up, as they are over the map (`XWin` does that for its own mouse only): a drag here ends early, with what was dragged so far.
 - **The option of a tool that is a check box has `WA_LayoutUsesWidgetRect`.** The Mac's style lets a check box stick out of its place in a layout, and `QBoxLayout` then takes that room from the tools, which `minimumSizeHint` and `ArrangeBar` don't know: with larger text a tool was 5 pixels too narrow (`propertyPanelNarrow`).
 - **The ground is the grey of WED's panes** (`gradient.png`), also in a light theme, since handles, lines and texts are made for a dark one. Without a texture it is the window's color, with a hint. The hint is a label over the canvas; `Draw` changes it with a queued call, as it can run in the middle of a layout. The label has no background of its own: an opaque widget over a canvas can keep its `paintEvent` from coming if something else in the window is drawn too, and then `Draw` never finds the new texture.
 
-- **What is missing.** Its tools have no keys, there are no menu commands for it, and zoom and place aren't stored. Decision (Ben, 2026-09-25): add these — on [the punch list](../bug-punch-list.md), low priority.
+- **What is missing.** Its tools have no keys, there are no menu commands for it, zoom and place aren't stored, and nothing shows the whole texture again after a zoom. Decision (Ben, 2026-09-25): add these — on [the punch list](../bug-punch-list.md), low priority.
 
 ## Recipe: add a map tool
 

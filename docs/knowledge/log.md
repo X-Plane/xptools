@@ -398,3 +398,4 @@
 2026-12-31 | fix | The list of packs is never wider than the screen; a dragged taxi sign shows its picture; the unused `curl_http_get_file` that wrote an empty file is gone → wed-ui-panes.md
 2026-12-31 | fix | The properties are wide enough for all tabs when they float too, and a popup with two choices has no empty room below them → wed-ui-panes.md, decision 329
 2026-12-31 | fix | `dump_document` ended WED if a choice had no name (-1), as from a newer version or a terrain object that was opened again; it is `null` now → wed-mcp.md
+2026-12-31 | update | Part 9 is done: the three layers of the properties → wed-ui-panes.md; why commands aren't deferred during a drag in the texture editor, no "fit" after a zoom → wed-map-and-tce.md
