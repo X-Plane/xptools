@@ -47,7 +47,6 @@
 #include "WED_PreviewLayer.h"
 #include "WED_DebugLayer.h"
 #include "WED_VertexTool.h"
-#include "WED_TerraserverLayer.h"
 #include "GUI_Fonts.h"
 #include "GUI_Table.h"
 #include "GUI_TextTable.h"

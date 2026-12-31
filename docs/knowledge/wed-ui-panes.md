@@ -163,10 +163,6 @@ In `WED_GroupCommands.cpp` each command has to deal with that. Moving both makes
 - `GetMyPosition()` of a selected object is an index in its own parent. In another one it can be past the end, which `AddChild` only checks in DEV builds.
 - Take what is deleted out of the selection, also if the same command has just put it there (Ungroup).
 
-### Don't edit `WED_GroupCommands.cpp.better`
-It is a stale copy (last touched in `c89843f9d`). No build file references it. All command
-implementations live in `WED_GroupCommands.cpp`.
-
 ## Architecture
 
 ### Window assembly (`WED_DocumentWindow` constructor)

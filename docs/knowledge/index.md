@@ -23,7 +23,7 @@ Paths are relative to `src/`.
 | WEDCore — app lifecycle, packages, library, resources, textures, prefs, enums | | [wed-core-services.md](wed-core-services.md) |
 | WEDCore — validation (`WED_Validate*`) | | [wed-validation.md](wed-validation.md) |
 | WEDEntities | 134 | [wed-entities.md](wed-entities.md) · base classes `WED_Thing`/`WED_Entity` in [wed-object-model.md](wed-object-model.md) |
-| WEDMap | 71 | [wed-map-and-tce.md](wed-map-and-tce.md) |
+| WEDMap | 69 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDTCE | 14 | [wed-map-and-tce.md](wed-map-and-tce.md) |
 | WEDWindows — document window, start window, About, Preferences | 29 | [wed-ui-panes.md](wed-ui-panes.md) · the Qt dialogs in [gui-framework.md](gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth) |
 | WEDProperties — the properties panel and its table (`WED_PropertyPanel`, `WED_PropertyModel`, `WED_PropertyDelegate`, Qt), and the hierarchy panel (`WED_Hierarchy*`, Qt) | 12 | [wed-ui-panes.md](wed-ui-panes.md) |
@@ -44,7 +44,7 @@ Paths are relative to `src/`.
 | GUI | 63 | [gui-framework.md](gui-framework.md) |
 | UI (XWin window layer, on Qt) | 22 | [gui-framework.md](gui-framework.md) |
 | OGLE (text-edit engine) | 2 | [gui-framework.md](gui-framework.md) |
-| Utils — geometry, GIS math, libtess2 | 64 | [utils-geometry.md](utils-geometry.md) |
+| Utils — geometry, GIS math, libtess2 | 61 | [utils-geometry.md](utils-geometry.md) |
 | Utils — platform, files, asserts, zip | | [utils-platform-and-files.md](utils-platform-and-files.md) |
 | Utils — bitmaps, textures, DDS | | [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md) |
 | Obj (OBJ8 read/write) | 9 | [utils-platform-and-files.md](utils-platform-and-files.md) |

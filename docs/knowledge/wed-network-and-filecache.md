@@ -39,8 +39,7 @@ and syncs a camera marker that you can drag on the map ("live mode"). It is a pr
 It is **not** a gateway client and **not** multi-user collaboration. The X-Plane-side plugin is not in this repo.
 
 `src/Network/PCSBSocket*` is compiled on Mac (the `.lin.cpp` variant) and Windows, but not on Linux. Its only
-callers are `WED_Server` (disabled) and `WEDMap/WED_TerraserverLayer.cpp`, which is not in `WED.cmake`. It is
-dead weight in the shipping binary.
+callers are `WED_Server` and `WED_Connection`, which are disabled. It is dead weight in the shipping binary.
 
 ### `RAII_CurlHandle` lives in `WEDNetwork`, not `Network` or `WEDFileCache`
 

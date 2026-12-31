@@ -63,7 +63,7 @@
 
 ### Layers, caps and draw order
 
-`WED_MapPane` adds layers in this order: `WED_MapBkgnd` (flat background colour only, no imagery), `WED_WorldMapLayer`, `WED_SlippyMap` (OSM/ESRI/custom tiles), `WED_StructureLayer`, `WED_ATCLayer`, `WED_PreviewLayer`, `WED_NavaidLayer`, `WED_TerrainLayer` (DEM previews), `WED_BoundaryLayer`, `WED_DebugLayer`, and then every non-NULL tool. `WED_TerraserverLayer` is still in the tree but is never instantiated and is not listed in `cmake/WED.cmake`.
+`WED_MapPane` adds layers in this order: `WED_MapBkgnd` (flat background colour only, no imagery), `WED_WorldMapLayer`, `WED_SlippyMap` (OSM/ESRI/custom tiles), `WED_StructureLayer`, `WED_ATCLayer`, `WED_PreviewLayer`, `WED_NavaidLayer`, `WED_TerrainLayer` (DEM previews), `WED_BoundaryLayer`, `WED_DebugLayer`, and then every non-NULL tool.
 
 `WED_Map::Draw` makes three passes over that list, skipping invisible layers:
 
