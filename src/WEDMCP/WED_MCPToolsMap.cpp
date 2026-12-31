@@ -632,6 +632,7 @@ static void	mouse(WED_MCPCall& call, const Json::Value& args)
 
 	// One event per server tick, so each one is fully handled (and the map redraws) before the next - and the job
 	// holds the queue for the whole gesture, so nothing else runs mid-drag.
+	if (action != "move") win->EndEdits(true);		// what is typed counts for this click. Qt sees to that only in the active window
 	win->FocusChain(1);
 	WED_MCPCall c(call);
 	std::shared_ptr<synth_gesture> gesture = std::make_shared<synth_gesture>(doc, win, button, flags);

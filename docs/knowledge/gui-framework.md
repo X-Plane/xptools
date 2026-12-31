@@ -140,8 +140,7 @@ import dialog" case in the comment, and it's handled.
   edit (`KillEditing(true)` → `AcceptEdit` → an undoable model change) if the click is outside
   the table. So clicking elsewhere commits the edit before the clicked widget sees the click.
   Something that changes how the text in an open edit is read, as the length unit does, must call `WED_DocumentWindow::EndAllEdits` **before** the change, or
-  "45" typed as meters is saved as 45 feet. `GUI_TextTable::EndAllEdits` is for these tables, and isn't called from there any more as WED has none.
-  A click in a Qt panel doesn't come through here; there `GUI_TextTable::EndOpenEdits` does it, see [Qt panels](#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+  "45" typed as meters is saved as 45 feet. `GUI_TextTable::EndAllEdits` and `EndOpenEdits` are for these tables; only a test calls them any more, as WED has none.
   Nothing removes a pane from `mTrap` except its own `TrapNotify` returning 0. Deleting a table
   while it is trapped leaves a dangling pointer for the next click.
 - `GUI_TABLE_CONTENT_RESIZED` / `GUI_TABLE_SHAPE_RESIZED` received by `GUI_Table` call
@@ -606,9 +605,7 @@ library, its preview ([wed-ui-panes.md](wed-ui-panes.md#library-browser-wedlibra
 **Focus and commands: one `GUI_QtFocus` per panel.** It is the focused `GUI_Commander` while Qt's focus is in the panel, so menu commands go
 from there to the document window.
 - It also looks where the focus is when it is made. On the Mac a window can be active in its constructor, so `SetWidget` has already given the focus to a field, and Qt doesn't say it again.
-- When the focus comes in, it ends an open cell edit first (`GUI_TextTable::EndOpenEdits`: a text is saved, a popup editor cancelled) and then takes the
-  chain's focus. The order matters: an edit that isn't in the application's focus chain can't end. For a floating panel it first puts its own document in that chain.
-  Saving can show an alert (the name of a runway in use), and the focus can be elsewhere after it. So the panel takes the chain's focus only if Qt's is still in it, or nowhere because the program has lost it.
+- When the focus comes in, it takes that of the chain. For a floating panel it first puts its own document in there. It ends no edit: Qt saves what is typed when the field loses the focus.
 - **A panel behind another tab: its widget is hidden, and the panel in front gets the focus** (`XWinQtImpl::SettlePanels`). Qt only moves the panel out of sight, so the focus would stay in there,
   Tab would walk in, and Delete would act on what nobody can see.
   - Don't ask the widget of a panel whether its panel is open: `isVisible()` is false behind a tab too. A `setFocus` to it while it is covered does nothing useful; raise the panel first.

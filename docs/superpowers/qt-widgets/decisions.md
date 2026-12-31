@@ -2474,3 +2474,10 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Choice:** there the pictures are as high as the text. The bar keeps its height, and the map its size.
 - **Not chosen:** a bar that is always as high as such a list. It takes room from the map with every tool.
 - **Reverse:** `setIconSize` in `WED_ToolOption::SetSizes`, and a higher `Strut` in `WED_MapFrame.qt.cpp`.
+
+## 393. An option that is typed when a document closes is stored only with the document (2026-12-31, part 10, task 8)
+
+- **Question:** the plan wants a typed option in the prefs after closing, and no question for a document without changes. Both at once don't go: options are written only when the document is saved.
+- **Choice:** what is typed counts as if it was entered with Return. If the document is saved while closing, the option is in it. If it has no changes, WED doesn't ask, and the option is gone, as every option that was changed since the last save, before and after the port.
+- **Not chosen:** saving a document without changes just for that, or asking. Ctrl+S stores the option at any time, also in a document without changes while it is still being typed.
+- **Reverse:** `WED_Document::TryClose` would have to write the options into WED's own preferences, for all of them and not only the typed one.

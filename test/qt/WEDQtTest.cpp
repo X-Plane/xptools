@@ -15340,6 +15340,7 @@ private Q_SLOTS:
 		}
 		QTest::newRow("Width, still open, to feet") << "Width" << true;
 		QTest::newRow("Width, still open, to meters") << "Width" << false;
+		QTest::newRow("option of a tool, still open, to feet") << "" << true;
 		QTest::newRow("option of a tool, to feet") << "" << true;		// the height of a facade
 		QTest::newRow("option of a tool, to meters") << "" << false;
 	}
@@ -15396,7 +15397,7 @@ private Q_SLOTS:
 		QVERIFY(ShownDialog());
 		if (open)											// no event yet that tells of the dialog. The Mac and Windows may tell it at once
 		{
-			if (!Properties(docs[2]).Field()) qInfo("the dialog has closed the field already");
+			if (option ? !docs[2].w->HasTyped() : !Properties(docs[2]).Field()) qInfo("the dialog has closed the field already");
 		}
 		else		WaitForSystem(ShownDialog());			// as for a user: then a document becomes active after it, and Qt has saved by itself
 		Paints paints[3];
@@ -23994,34 +23995,25 @@ private Q_SLOTS:
 		QCOMPARE(o.tool.writes, 3);
 	}
 
-	void optionUnitChange_data()
+	void optionUnitChange()									// what is typed is saved before that, see unitChangeEndsOpenEdits
 	{
-		QTest::addColumn<bool>("typed");
-		QTest::newRow("typed") << true;
-		QTest::newRow("only shown") << false;
-	}
-	void optionUnitChange()									// what is typed is meant in the unit that the label shows
-	{
-		QFETCH(bool, typed);
 		KeepSettings keep;
 		gIsFeet = 0;
 		OptionWindow o("Height");
 		o.tool.all[o.n].is_length = true;
 		o.option->Sync();
 		OPTION(o);
-		if (typed) o.Type("30");
 		gApplication->HandleCommand(gui_Prefs);
 		QVERIFY(ShownDialog());
-		if (typed && !o.option->HasTypedValue()) qInfo("Qt has saved it already, as the window lost the keyboard");		// no event was handled since, but the Mac and Windows may tell at once
 		ShownDialog()->findChild<QRadioButton *>("feet")->click();
 		QCOMPARE(gIsFeet, 1);
-		QCOMPARE(o.Value().double_val, typed ? 30.0 : 10.123);
+		QCOMPARE(o.Value().double_val, 10.123);
 		QCOMPARE(o.option->findChild<QLabel *>()->text(), QString("Height (ft)"));
-		QCOMPARE(o.Field()->text(), QString(typed ? "98.43" : "33.21"));
+		QCOMPARE(o.Field()->text(), QString("33.21"));
 		ShownDialog()->close();
 		o.option->EndEdit(true);
-		QCOMPARE(o.tool.writes, int(typed));
-		QCOMPARE(o.changes, int(typed));
+		QCOMPARE(o.tool.writes, 0);
+		QCOMPARE(o.changes, 0);
 	}
 
 	void optionLists()
@@ -25849,6 +25841,184 @@ private Q_SLOTS:
 #endif
 	}
 
+private:
+	static void	AllAirlines(WED_Thing * in, QStringList& all)	// of the ramp starts
+	{
+		const int n = in->FindProperty("Airlines");
+		PropertyVal_t val;
+		if (n != -1) { in->GetNthProperty(n, val); all << QString::fromStdString(val.string_val); }
+		for (int c = 0; c < in->CountChildren(); ++c) AllAirlines(in->GetNthChild(c), all);
+	}
+	static string	Taken(const Doc& doc, const char * name, const char * text)		// what the current tool makes of a text. It keeps its own
+	{
+		WED_MapToolNew * tool = ToolOf(doc);
+		const int n = tool->FindProperty(name);
+		PropertyVal_t old, val;
+		tool->GetNthProperty(n, old);
+		val = old;
+		val.string_val = text;
+		tool->SetNthProperty(n, val);
+		tool->GetNthProperty(n, val);
+		tool->SetNthProperty(n, old);
+		return val.string_val;
+	}
+
+private Q_SLOTS:
+	void typedOptionIsUsed_data()
+	{
+		QTest::addColumn<QString>("then");
+		for (const char * then : { "click", "agent's click", "agent's click behind another window", "Ctrl+S", "another tool" }) QTest::newRow(then) << then;
+	}
+	void typedOptionIsUsed()								// without Return, also for what the next click makes
+	{
+		QFETCH(QString, then);
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		doc.d->Save();
+		ChooseTool(doc, "Ramp Start");
+		const string want = Taken(doc, "Airlines", "BAW");
+		QVERIFY(!want.empty() && OptionOf(doc, "Airlines").string_val != want);
+		QStringList before, after;
+		AllAirlines(doc.d->GetRoot(), before);
+		const QPoint middle = ContentRect(ImplOf(doc.w)).center();
+		if (then.startsWith("agent"))
+		{
+#if HAS_GATEWAY
+			MCP mcp(mStart);
+			QVERIFY(mcp.port);
+			const auto click = [&](QPoint at) { return mcp.Call("mouse", "{\"space\": \"full\", \"doc\": \"" + doc.name + "\", \"points\": [{\"x\": " + to_string(at.x()) + ", \"y\": " + to_string(at.y()) + "}]}"); };
+			QTRY_VERIFY(!FindOption(doc, "Airlines").isNull());
+			Doc other;
+			if (then.contains("behind")) { other = NewDoc(); Front(other); }
+			QVERIFY(!click(FindOption(doc, "Airlines")).isMember("error"));
+			for (const char * key : { "B", "A", "W" })
+			{
+				const Json::Value r = mcp.Call("key", string("{\"key\": \"") + key + "\", \"modifiers\": [\"shift\"], \"doc\": \"" + doc.name + "\"}");
+				QVERIFY2(r["handled"].asBool(), r.toStyledString().c_str());
+			}
+			QCOMPARE(qobject_cast<QLineEdit *>(ControlOf(doc, "Airlines"))->text(), QString("BAW"));
+			QVERIFY(OptionOf(doc, "Airlines").string_val != want);
+			QVERIFY(!click(middle).isMember("error"));
+#else
+			QSKIP("no MCP server in this build");
+#endif
+		}
+		else
+		{
+			EditOption(doc, "Airlines");
+			doc.Type("BAW");
+			QVERIFY(OptionOf(doc, "Airlines").string_val != want);
+			if (then == "click")		Click(doc, middle);
+			if (then == "Ctrl+S")		doc.Key(Qt::Key_S, Qt::ControlModifier);
+			if (then == "another tool")	ClickOn(doc, ToolButton(doc, "Runway"));
+		}
+		AllAirlines(doc.d->GetRoot(), after);
+		if (then.contains("click"))
+		{
+			QCOMPARE(after.size(), before.size() + 1);
+			QCOMPARE(after.count(QString::fromStdString(want)), before.count(QString::fromStdString(want)) + 1);
+		}
+		else QCOMPARE(after, before);
+		if (then == "Ctrl+S")		QCOMPARE(Attribute(ReadFile(doc.File()), "map_Ramp Start_Airlines"), want);
+		if (then == "another tool")	QCOMPARE(ToolName(doc), QString("Runway"));
+		QCOMPARE(OptionOf(doc, "Ramp Start", "Airlines").string_val, want);
+	}
+
+	void closeWithOpenOption_data()
+	{
+		QTest::addColumn<QString>("how");
+		QTest::addColumn<QString>("what");
+		QTest::addColumn<bool>("changed");						// the document
+		for (const char * how : { "close box", "agent", "quit" })
+			for (const char * what : { "typed", "popup", "new options" })
+				for (bool changed : { false, true }) QTest::addRow("%s, %s%s", how, what, changed ? ", changed" : "") << how << what << changed;
+	}
+	void closeWithOpenOption()								// An option doesn't change the document. If that is saved, it goes with it, as one that was entered with Return.
+	{
+		QFETCH(QString, how);
+		QFETCH(QString, what);
+		QFETCH(bool, changed);
+		NEED_POPUPS();
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		QCOMPARE(AddTo(WED_GetCurrentAirport(doc.d), ("[" + Runway("09/27", 42.0) + "]").c_str()), string());		// for Departure
+		doc.d->Save();
+		const char * tool = what == "typed" ? "Ramp Start" : "Taxi Routes", * option = what == "typed" ? "Airlines" : what == "popup" ? "Departure" : "Allowed Vehicles";
+		const PropertyVal_t old = OptionOf(doc, tool, option);
+		if (changed) WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		QCOMPARE(doc.d->IsDirty(), changed);
+		QTRY_VERIFY(!FindOption(doc, option).isNull());
+		KeepPopup keep;
+		if (what == "typed")
+		{
+			EditOption(doc, option);
+			doc.Type("BAW");
+		}
+		else if (what == "popup")
+		{
+			ClickOn(doc, ControlOf(doc, option));
+			QVERIFY(PopupStays([] { return OptionWindow::In<QListWidget>(); }));
+			OptionWindow::Tick(0);
+			QVERIFY(doc.w->HasTyped());
+			QVERIFY(OptionWindow::List());
+		}
+		else qobject_cast<QComboBox *>(ControlOf(doc, option))->setCurrentText("Ground Trucks");		// no event loop from here on
+		QCOMPARE(WED_SameValue(OptionOf(doc, option), old), what != "new options");
+		keep.Stop();
+
+		if (changed) sSaveAnswers = { close_Save };
+		if (how == "close box")		CloseBox(doc.w);
+		else if (how == "quit")		QVERIFY(WED_Document::TryCloseAll());
+		else
+		{
+#if HAS_GATEWAY
+			MCP mcp(mStart);
+			QVERIFY(mcp.port);
+			const string arguments = "{\"doc\": \"" + doc.name + (changed ? "\", \"if_dirty\": \"save\"}" : "\"}");
+			Json::Value r = mcp.Call("close_document", arguments);
+			if (r.get("error", "").asString() == "busy")				// a user is choosing
+			{
+				QVERIFY(doc.IsOpen() && OptionWindow::List());
+				OptionWindow::List()->close();
+				r = mcp.Call("close_document", arguments);
+			}
+			QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
+#else
+			QSKIP("no MCP server in this build");
+#endif
+		}
+		QTRY_VERIFY(!doc.IsOpen());
+		QVERIFY(!OptionWindow::List() && !XWin::IsBusy());
+		QCOMPARE(sSavePrompts, changed && how != "agent" ? 1 : 0);
+
+		mStart->OpenPackage(doc.name);
+		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, doc.name);
+		QCOMPARE(!WED_SameValue(OptionOf(doc, tool, option), old), changed);
+	}
+
+	void undoLeavesOptions()								// they aren't in the document
+	{
+		SetDefaultWindow(1400, 800);
+		DefaultOptions defaults;
+		Doc doc = NewDoc();
+		FILL(doc);
+		const string before = doc.Content();
+		WED_WriteProperty({ doc.Find("Tower") }, "Name", ValueFor(doc.Find("Tower"), "Name", "Changed"));
+		ChooseTool(doc, "Ramp Start");
+		const string want = Taken(doc, "Airlines", "BAW");
+		EditOption(doc, "Airlines");
+		doc.Type("BAW");
+		doc.w->FocusContent();
+		QVERIFY(doc.Content() != before);
+		doc.Key(Qt::Key_Z, Qt::ControlModifier);
+		QVERIFY(doc.Content() == before);
+		QCOMPARE(OptionOf(doc, "Airlines").string_val, want);
+		QCOMPARE(qobject_cast<QLineEdit *>(ControlOf(doc, "Airlines"))->text(), QString::fromStdString(want));
+	}
 
 
 	#define TEXTURE(t)																										\
