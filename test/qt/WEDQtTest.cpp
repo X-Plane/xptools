@@ -26076,14 +26076,7 @@ private Q_SLOTS:
 #if HAS_GATEWAY
 			MCP mcp(mStart);
 			QVERIFY(mcp.port);
-			const string arguments = "{\"doc\": \"" + doc.name + (changed ? "\", \"if_dirty\": \"save\"}" : "\"}");
-			Json::Value r = mcp.Call("close_document", arguments);
-			if (r.get("error", "").asString() == "busy")				// a user is choosing
-			{
-				QVERIFY(doc.IsOpen() && OptionWindow::List());
-				OptionWindow::List()->close();
-				r = mcp.Call("close_document", arguments);
-			}
+			const Json::Value r = mcp.Call("close_document", "{\"doc\": \"" + doc.name + (changed ? "\", \"if_dirty\": \"save\"}" : "\"}"));
 			QVERIFY2(!r.isMember("error"), r.toStyledString().c_str());
 #else
 			QSKIP("no MCP server in this build");

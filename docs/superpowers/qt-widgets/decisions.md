@@ -2479,5 +2479,5 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 
 - **Question:** the plan wants a typed option in the prefs after closing, and no question for a document without changes. Both at once don't go: options are written only when the document is saved.
 - **Choice:** what is typed counts as if it was entered with Return. If the document is saved while closing, the option is in it. If it has no changes, WED doesn't ask, and the option is gone, as every option that was changed since the last save, before and after the port.
-- **Not chosen:** saving a document without changes just for that, or asking. Ctrl+S stores the option at any time, also in a document without changes while it is still being typed.
+- **Not chosen:** saving a document without changes just for that, or asking. In a document with changes Ctrl+S stores all options. In one without changes it can be used only while something is being typed, so an option that was already entered with Return can't be stored alone, as before the port.
 - **Reverse:** `WED_Document::TryClose` would have to write the options into WED's own preferences, for all of them and not only the typed one.
