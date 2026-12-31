@@ -61,7 +61,7 @@ The same in both runs (803829f3d and 2af809451):
 
 ## Left for others
 
-- **Signing, needs Stefan:** `build_wed.yml` imports a Developer ID certificate (`APPLE_DEV_CERTIFICATE`, `APPLE_DEV_CERTIFICATE_PASSWORD`),
+- **Signing, needs the maintainer:** `build_wed.yml` imports a Developer ID certificate (`APPLE_DEV_CERTIFICATE`, `APPLE_DEV_CERTIFICATE_PASSWORD`),
   signs `WED.app` with `--options runtime`, and has `scripts/notarization.sh` notarise and staple it (`APPLE_NOTARY_KEY`, `_KEY_ID`,
   `_ISSUER_ID`). The Qt job would need the certificate import, that identity instead of `-` with `--options runtime --timestamp` in both pack
   steps, and, on manual runs only, notarisation before zipping. `DDSTool` and `DSFTool` must be signed too, and can't be stapled.

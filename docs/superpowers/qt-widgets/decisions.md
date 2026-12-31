@@ -788,7 +788,7 @@ Changed 2026-12-29: decisions 206 and 207. Files that WED couldn't read, and fil
 
 ## 73. An export that fails says so (2026-12-26, part 6, Task 8b)
 
-- **"Export Scenery Pack" stops where it used to go on.** If an orthophoto can't be converted, WED said "aborting DSF Export" and then went on without it. Now it stops there, as Ben wanted on 2026-09-25.
+- **"Export Scenery Pack" stops where it used to go on.** If an orthophoto can't be converted, WED said "aborting DSF Export" and then went on without it. Now it stops there, as was asked for on 2026-09-25.
   The files from the export before stay, `apt.dat` too.
 - **A terrain without a visible orthophoto, or with an elevation file that can't be read, stops the export too.** Until now it was left out without a word, or exported empty or with holes if the map or a forest
   had read the file before. That includes files that break off in the middle and kinds of numbers that WED doesn't know (complex or undefined ones).
@@ -828,7 +828,7 @@ Changed 2026-12-29: decisions 206 and 207. Files that WED couldn't read, and fil
 ## 75. Warnings don't hold back an export, and the list says so (2026-12-26, part 6, Task 10)
 
 - **Question:** the old list had a button "Waive warnings & proceed", but the export had already run when the user saw it. And after errors the button should have said "Cancel Export", but it said "Dismiss" (both were in the bug list; on
-  2026-09-25 Ben wanted the export to wait, or other words).
+  2026-09-25 the wish was that the export waits, or other words).
 - **Options:** the list waits and the export goes on when the user agrees; a question before each export with warnings; no such button, and the list says what happened.
 - **Choice:** the third. The line above the list begins with "Nothing was exported: fix the errors first." or "These are only warnings. They don't stop the export.", and there is only "Close".
 - **Reason:** the first cuts `WED_DoExportPack` and `WED_DoExportApt` in two, with the global export target between the halves, and MCP can't answer it. The second costs everyone a click each time, as nearly every

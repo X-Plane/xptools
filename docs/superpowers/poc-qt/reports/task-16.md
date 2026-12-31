@@ -252,12 +252,12 @@ XGrinder converting a larger image was not tried; DDSTool alone converts 16x16 t
 
 ## Plan for the full round
 
-Step 1 was done at 87f7e651f; repeat it on the commit of the round. The rest is not started and needs Stefan's word that real mouse and keyboard input is allowed. Rows are named as in `verification.md`. Durations are guesses for an
+Step 1 was done at 87f7e651f; repeat it on the commit of the round. The rest is not started and needs the maintainer's word that real mouse and keyboard input is allowed. Rows are named as in `verification.md`. Durations are guesses for an
 agent that drives the Mac, without repairs; about half a day in all.
 
 ### Before starting
 
-1. Stefan has said that real input is allowed. Without that, only step 1.
+1. The maintainer has said that real input is allowed. Without that, only step 1.
 2. Nobody uses the Mac: no input for 2 minutes (`HIDIdleTime` in `ioreg -c IOHIDSystem`). Look again before each program. If the time drops without your
    doing, stop everything that opens windows and wait. Save other programs' work first.
 3. Save the preferences `com.qtproject.plist` and `org.LaminarResearch.WED.plist`; put them back at the end. Start WED only with `--prefs` and `--xsystem` in a scratch folder.
@@ -341,7 +341,7 @@ Shift+Cmd+/ can open the system's Help menu; compare with native. Globe+E and Ct
 | trackpad (no row) | slow and fast two-finger scrolling, pinch, momentum | zoom in whole steps, about half as far as native, runs on with the momentum as native does. The feel of the speed was tried by a person on 2026-12-24, who prefers Qt; pinch and momentum were not reported on | yes |
 | screenshots, both rows | start, document, library preview, 3D preview, texture editor, Gateway dialogs with nothing uploaded; font sizes 12, 14, 18 | nothing cut off, overlapping or blurred | clicks only |
 | speed | pan a large airport along the same path at the same size, three times each | at most 20% slower than native | yes |
-| screens: sleep and wake | display sleep with a document and the preview open, wake after a minute; first agree with Stefan, as the lock screen may need a password | drawing goes on, nothing changed | yes |
+| screens: sleep and wake | display sleep with a document and the preview open, wake after a minute; first agree with the maintainer, as the lock screen may need a password | drawing goes on, nothing changed | yes |
 | hardened runtime (no row) | start the copies signed with it | start, open a package, quit with 0 | no |
 
 At the end: preferences back, system log searched, only programs that this round started are stopped, table and this report filled in.
@@ -351,7 +351,7 @@ At the end: preferences back, system log searched, only programs that this round
 | Row or part | Why |
 |---|---|
 | Shift+Cmd+Q as a shortcut | never sent, see step 3 |
-| quit: at logout | would end all other programs. Only Stefan can do it, or it takes a second account or Mac |
+| quit: at logout | would end all other programs. Only the maintainer can do it, or it takes a second account or Mac |
 | two screens with different scaling | one screen. A window at `QT_SCALE_FACTOR` 1.5 is not the same |
 | `DEV=1` rows | no such build with Qt: too little disk space for the packages that it compiles |
 | clean systems, Intel Macs, macOS 14.4 | none here |

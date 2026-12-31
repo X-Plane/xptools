@@ -3,7 +3,7 @@
 Done on macOS 27.2 (Apple silicon), Windows 11 and Fedora 45, Qt 6.12.1, 2026-12-24. The sections up to "Tests" are about macOS unless they
 say otherwise; [Windows](#windows) and [Linux](#linux) have their own.
 
-## Questions for Stefan or a lawyer
+## Questions for the maintainer or a lawyer
 
 Nothing here was decided. The facts are below each question.
 
