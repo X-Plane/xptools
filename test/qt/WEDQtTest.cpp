@@ -7726,6 +7726,7 @@ private Q_SLOTS:
 		WED_Taxiway * taxi = dynamic_cast<WED_Taxiway *>(doc.Find("Taxi"));
 		QVERIFY(taxi && sAlerts.isEmpty());
 		QCOMPARE(surface_of(taxi), -1);
+		QVERIFY(QByteArray::fromStdString(doc.Content()).contains("\"taxiway.surface\" : null"));		// for an agent. That ended WED.
 		doc.Select("Taxi");										// so its properties are shown
 		WaitForFrame(doc);
 
@@ -7750,6 +7751,7 @@ private Q_SLOTS:
 		node->StartCommand("Lines");
 		node->SetAttributes({ -1, line_SolidYellow });
 		node->CommitCommand();
+		QVERIFY(QRegularExpression("null,\\s*\"Solid Yellow\"").match(QString::fromStdString(doc.Content())).hasMatch());
 		QVERIFY(doc.d->Save());
 		QCOMPARE(sAlerts.size(), 2);
 		QVERIFY2(sAlerts[1].contains("Attributes") && sAlerts[1].contains("'Taxi': Surface"), qPrintable(sAlerts[1]));

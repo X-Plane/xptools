@@ -106,7 +106,7 @@ compiled into every build, Release included.
 - **Units:** `WED_PropDoubleTextMeters` converts to feet when `gIsFeet` is set. Dump and inject force
   `gIsFeet = 0` for their duration (the `meters_please` guard), so values are always meters.
 - **Enums** are written as `ENUM_Desc` strings, as in the XML. Enum ints are assigned at runtime and are
-  meaningless outside the session.
+  meaningless outside the session. One without a name (-1, as from a newer version) is `null`, and can't be injected.
 - **Non-property state lives in `extra`:**
   - `WED_Airport` meta_data and `WED_AirportChain` closed are both dumped and injectable.
   - `WED_KeyObjects` choices are private and not dumped.

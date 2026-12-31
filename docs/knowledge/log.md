@@ -397,3 +397,4 @@
 2026-12-31 | fix | MCP: a gesture that has waited for a person clicks where the map is then; `set_selection` and `inject_fixture` take only what is in the world; `return` on a choice isn't `handled`; a sign that can't be read is a text in the hierarchy too → wed-mcp.md, decision 320
 2026-12-31 | fix | The list of packs is never wider than the screen; a dragged taxi sign shows its picture; the unused `curl_http_get_file` that wrote an empty file is gone → wed-ui-panes.md
 2026-12-31 | fix | The properties are wide enough for all tabs when they float too, and a popup with two choices has no empty room below them → wed-ui-panes.md, decision 329
+2026-12-31 | fix | `dump_document` ended WED if a choice had no name (-1), as from a newer version or a terrain object that was opened again; it is `null` now → wed-mcp.md
