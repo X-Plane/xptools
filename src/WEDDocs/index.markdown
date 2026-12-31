@@ -143,14 +143,14 @@ The line above the list shows the version information from the last time X-Plane
 <img id="wedwindow" src="images/New_20/MapWindow.png" alt="WED Window" style="min-width:1000px; max-width:1000px" height="586px" usemap="#wedwindowareas">
 
 <map name="wedwindowareas">
-  <area shape="rect" coords=" 23, 42,242,370" title="Library Pane" href="#thelibrarypane">
-  <area shape="rect" coords=" 23,373,242,586" title="Library Preview Pane" href="#thelibrarypreviewpane">
-  <area shape="rect" coords="245, 42,296,586" title="Toolbar" href="#thetoolbar">
-  <area shape="rect" coords="  0, 18,1000, 41" title="Tool Defaults" href="#thetooldefaultspane">
-  <area shape="rect" coords="297, 42,622,586" title="Map Pane" href="#themappane">
-  <area shape="rect" coords="628, 42,975,194" title="Hierarchy Pane" href="#thehierarchypane">
-  <area shape="rect" coords="628,246,975,586" title="Attributes Pane" href="#theattributespane">
-  <area shape="rect" coords="628,218,975,245" title="Editing Tabs" href="#theeditingtabs">
+  <area shape="rect" coords=" 24, 40,242,364" title="Library Pane" href="#thelibrarypane">
+  <area shape="rect" coords=" 24,369,242,586" title="Library Preview Pane" href="#thelibrarypreviewpane">
+  <area shape="rect" coords="245, 40,297,586" title="Toolbar" href="#thetoolbar">
+  <area shape="rect" coords="  0, 17,1000, 40" title="Tool Defaults" href="#thetooldefaultspane">
+  <area shape="rect" coords="297, 40,638,586" title="Map Pane" href="#themappane">
+  <area shape="rect" coords="642, 40,977,310" title="Hierarchy Pane" href="#thehierarchypane">
+  <area shape="rect" coords="642,355,977,586" title="Attributes Pane" href="#theattributespane">
+  <area shape="rect" coords="642,332,977,354" title="Editing Tabs" href="#theeditingtabs">
 </map>
 
 <p class="cap"><strong>Figure 3</strong>: A typical WorldEditor window, click on the image for more information</p>
