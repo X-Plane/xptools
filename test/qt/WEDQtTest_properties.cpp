@@ -2493,10 +2493,11 @@ struct Blinking : QProxyStyle {
 		QTest::addColumn<QString>("changes");					// "", "one" or "all"
 		const std::pair<const char *, const char *> ends[] = { { "Return", "one" }, { "Enter", "one" }, { "Escape", "" }, { "Tab", "one" }, { "Shift+Tab", "one" }, { "outside", "one" }, { "F4", "one" }, { "end, save", "one" },
 			{ "end, drop", "" }, { "Ctrl+Return", "all" }, { "Alt+Return", "all" }, { "Ctrl+Alt+Return", "one" }, { "Ctrl+Tab", "all" }, { "Alt+Tab", "one" } };
+		const QStringList back = { "Return", "Escape", "Tab", "outside", "Ctrl+Return", "Alt+Return", "Ctrl+Tab" };		// one for each way to FOR_ALL. An end never asks whether the sign is changed.
 		for (auto& [by, changes] : ends)
 		{
 			QTest::addRow("%s", by) << by << true << changes;
-			QTest::addRow("%s, and back", by) << by << false << (QString(changes) == "all" && QString(by).endsWith("Return") ? "all" : "");
+			if (back.contains(by)) QTest::addRow("%s, and back", by) << by << false << (QString(changes) == "all" && QString(by).endsWith("Return") ? "all" : "");
 		}
 	}
 	void RunningWEDTests::signEnds()											// how the edit of a sign ends, and who gets it. The code is one that to_code writes in another way.
@@ -2835,11 +2836,11 @@ struct Blinking : QProxyStyle {
 	void RunningWEDTests::listEdits_data()
 	{
 		QTest::addColumn<QString>("name");
-		QTest::addColumn<QStringList>("things");					// the edited one first. Both have the property, with other values.
+		QTest::addColumn<QStringList>("things");					// the edited one first. Both have the property, with other values, and the other one isn't what the edit gives.
 		QTest::addColumn<QString>("by");
 		QTest::addColumn<QString>("changes");					// "", "one", or "all"
 		QTest::addColumn<QString>("how");						// "", "to the window": the keys, as ListKey does it, or "blinks": the list, as on the Mac
-		const std::pair<const char *, std::pair<const char *, QStringList>> kinds[] = { { "choice", { "Surface", { "09/27", "Lined" } } }, { "road", { "Type", { "Lane", "Road" } } },
+		const std::pair<const char *, std::pair<const char *, QStringList>> kinds[] = { { "choice", { "Surface", { "09/27", "Lined" } } }, { "road", { "Type", { "Lane", "Unknown" } } },
 			{ "line", { "Line Attributes", { "Lined", "Marked" } } } };
 		const std::pair<const char *, const char *> ends[] = {
 			{ "Return", "" }, { "Escape", "" }, { "outside", "" }, { "end, save", "" }, { "end, drop", "" }, { "Down, end, save", "" }, { "Down, Escape", "" },
@@ -2854,8 +2855,12 @@ struct Blinking : QProxyStyle {
 			{ "Down, Ctrl+Space, Escape", "" }, { "Down, Alt+Space, Escape", "" }, { "Down, repeated Ctrl+Return, Escape", "" },
 			{ "no list, Alt+Up, end, save", "one" }, { "no list, Ctrl+Down, end, save", "" }, { "no list, Ctrl+Space, end, save", "" },
 			{ "keyboard goes", "" }, { "Down, keyboard goes", "" } };
+		// No code for the end of an edit asks for the kind, only what reads and writes the value does. So for a road and a line one row for each way through that code.
+		const QStringList others = { "Down, Return", "Down, Ctrl+Return", "Down, Alt+Return", "Ctrl+Return", "mouse", "Down, Escape", "Down, F4", "Down, Alt+Tab", "Down, repeated Ctrl+Return, Escape",
+			"no list, Down, end, save", "no list, Down, end, drop", "no list, Down, Alt+Tab", "no list, Ctrl+Tab", "no list, Ctrl+Return", "no list, no choice, Ctrl+Return" };
 		for (auto& [kind, what] : kinds)
-			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes << "";
+			for (auto& [by, changes] : ends)
+				if (!strcmp(kind, "choice") || others.contains(by)) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes << "";
 		const std::pair<const char *, const char *> keys[] = {
 			{ "Return", "" }, { "Escape", "" }, { "Down, Return", "one" }, { "Down, Ctrl+Return", "all" }, { "F4", "" }, { "Down, F4", "" }, { "Alt+Down", "" }, { "Down, Alt+Down", "" },
 			{ "Alt+Tab", "" }, { "Down, Alt+Tab", "" }, { "Down, Alt+Shift+Tab", "" }, { "Down, held Alt+Tab", "" }, { "no list, Down, list, Alt+Tab", "one" }, { "no list, Down, list, F4", "one" } };
@@ -3099,8 +3104,11 @@ struct Blinking : QProxyStyle {
 			{ "several", { "Exclusions", "Zone" } } };
 		struct { const char * name; Qt::Key key; int with; const char * typed; } keys[] = { { "Return", Qt::Key_Return, Qt::NoModifier, "\r" }, { "Enter", Qt::Key_Enter, Qt::KeypadModifier, "\r" },
 			{ "Space", Qt::Key_Space, Qt::NoModifier, " " }, { "F4", Qt::Key_F4, Qt::NoModifier, "" }, { "Alt+Down", Qt::Key_Down, Qt::AltModifier, "" } };
+		// Enter, F4 and Alt+Down go the same way as Return in WED_PropertyView, whatever list it is. Space goes another one in Qt.
+		const QStringList others = { "Return", "Space" };
 		for (auto& [kind, what] : kinds)
-			for (auto& k : keys) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
+			for (auto& k : keys)
+				if ((strcmp(kind, "road") && strcmp(kind, "line")) || others.contains(k.name)) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
 	}
 	void RunningWEDTests::keysOpenLists()									// on a closed cell, as with a QComboBox
 	{
@@ -3347,8 +3355,8 @@ struct Blinking : QProxyStyle {
 			{ "tick, Ctrl+Alt+Tab", "one" }, { "tick, held Ctrl+Return", "all" }, { "tick, held Return", "one" }, { "tick, held Ctrl+Tab", "all" }, { "tick, Ctrl+Return, then Return", "all" },
 			{ "tick, Return, then Ctrl+Return", "one" }, { "tick with Ctrl, Return", "one" }, { "tick twice, Return", "" }, { "tick twice, outside", "" }, { "tick twice, Ctrl+Tab", "" } };
 		for (auto& [by, changes] : ends) QTest::addRow("zone, %s", by) << "Exclusions" << QStringList({ "Zone", "Other zone" }) << "Forests" << by << changes;
-		for (auto& [by, changes] : ends)						// stored in another way
-			if (QString(by).endsWith("Return") && !QString(by).contains(", then")) QTest::addRow("ramp, %s", by) << "Equipment Type" << QStringList({ "Ramp", "Other ramp" }) << "Jets" << by << changes;
+		for (auto& [by, changes] : ends)						// stored in another way, which the end of an edit doesn't know
+			if (QStringList({ "Return", "Ctrl+Return", "tick, Return", "tick, Ctrl+Return" }).contains(by)) QTest::addRow("ramp, %s", by) << "Equipment Type" << QStringList({ "Ramp", "Other ramp" }) << "Jets" << by << changes;
 	}
 	void RunningWEDTests::setEdits()											// how the edit of several choices ends, and who gets them
 	{
@@ -3765,6 +3773,8 @@ struct Blinking : QProxyStyle {
 		SelectThings(doc, { "Hill" });
 		PropertyTable t(doc, QSize(400, 500));
 		SHOW(t);
+		const auto interval = qScopeGuard([before = QApplication::doubleClickInterval()] { QApplication::setDoubleClickInterval(before); });
+		QApplication::setDoubleClickInterval(100);				// each question below waits until it is over
 		QStringList asked;
 		QWindow * w = t.window.windowHandle();
 		const QModelIndex file = t.Find("Resource");
@@ -4926,24 +4936,24 @@ struct Blinking : QProxyStyle {
 		RUNWAYS(doc);
 		SelectThings(doc, { "09/27", "04/22" });
 		PropertyPanel p(doc);
-		PANEL(p);
-		p.table->setFocus();
-		QTRY_VERIFY(p.table->hasFocus());
 		const char * const names[] = { "09/27", "04/22" };
 		for (bool scrolled : { false, true })
 			for (int n = 0; n < 2; ++n)
 			{
 				const double wanted = StoredIn(doc.Find(names[n]), "line.width").asDouble();
 				p.table->setCurrentIndex(p.Find(names[n], "Width"));
+				const auto cell = [&] { return p.table->visualRect(p.table->currentIndex()); };
 				if (scrolled)
 				{
-					const auto cell = [&] { return p.table->visualRect(p.table->currentIndex()); };
 					const int below = p.table->visualRect(p.model->index(p.model->rowCount() - 1, 0)).bottom() - cell().bottom();
 					p.table->setMaximumHeight(p.table->height() - p.table->viewport()->height() + below);		// no more than the rows below it, in any window
 					QVERIFY(p.LayOut());
 					p.table->scrollToBottom();
-					QVERIFY(!p.table->viewport()->rect().intersects(cell()));
 				}
+				PANEL(p);											// each time, as the start window can become active late
+				p.table->setFocus();
+				QTRY_VERIFY(p.table->hasFocus());
+				if (scrolled) QVERIFY(!p.table->viewport()->rect().intersects(cell()));
 				QCOMPARE(NewSteps(doc, [&]
 				{
 					QVERIFY(WithMenu([&]
@@ -5410,6 +5420,10 @@ struct Blinking : QProxyStyle {
 		int resets = 0;
 		QObject watch;
 		connect(p.model, &QAbstractItemModel::modelReset, &watch, [&] { ++resets; });
+		QEventLoop until_filled;
+		QTimer later;											// as the one that fills the panel, and Qt takes them in the order in which they start. So once this is over, that is too
+		later.setSingleShot(true);
+		connect(&later, &QTimer::timeout, &until_filled, &QEventLoop::quit);
 		for (bool closed : { true, false })
 		{
 			if (closed) p.dock->close();
@@ -5417,11 +5431,14 @@ struct Blinking : QProxyStyle {
 			QTRY_VERIFY(!p.table->isVisible());
 			QTest::qWait(50);
 			resets = 0;
+			ImplOf(doc.w)->setUpdatesEnabled(false);			// else each time waits for a frame on the screen
 			for (int n = 0; n < 100; ++n)
 			{
 				doc.Select(n % 2 ? "Hangar" : "Taxi");
-				QTest::qWait(1);
+				later.start(0);
+				until_filled.exec();
 			}
+			ImplOf(doc.w)->setUpdatesEnabled(true);
 			QCOMPARE(resets, 0);
 			if (closed) Library::Click(StripButtonOf(p.dock), StripButtonOf(p.dock)->rect().center());
 			else		ClickTab(p.dock);

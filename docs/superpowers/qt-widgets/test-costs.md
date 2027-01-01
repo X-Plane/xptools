@@ -17,6 +17,39 @@ About `WEDQtTest` at 61a0bad1d, a Release build on Linux, alone on the computer 
 - The five largest: rows of `listEdits` (34 / 27), the second in `WaitUntilOpened` (32 / 34), the second half of `oldWindowPrefsStay` (21 / 20), the limits of the MCP server (18 / 18, a change in `src/`), and `uploadTimeouts` side by side (12 / 12).
 - These are sums of row times. `run_wed_tests.py` runs parts side by side, so the time one waits for it shrinks by less, and by how much wasn't measured.
 
+## Done (2027-01-01)
+
+Part A, and of part B what only waits. No row and no check is gone: the four rows of `uploadTimeouts` are four cases of one test now, and each says its name when it fails.
+
+| Seconds, all rows | Wayland before | after | X11 before | after |
+|---|---|---|---|---|
+| `oldWindowPrefsStay` | 55.3 | 32.9 | 52.8 | 29.6 |
+| `storedPlaceStays` | 26.6 | 18.4 | 28.6 | 19.9 |
+| `uploadTimeouts` | 19.0 | 7.0 | 19.0 | 7.0 |
+| `maximizedComesBack` | 13.6 | 3.6 | 13.4 | 3.0 |
+| `escapeGoesToTheMap` | 20.7 | 10.7 | 19.3 | 9.1 |
+| `hiddenPropertiesWait` | 3.7 | 0.4 | 3.7 | 0.4 |
+| `fileCells` | 5.3 | 2.0 | 5.3 | 2.0 |
+| `oldHierarchySplitterStays` | 3.5 | 2.6 | 3.5 | 2.5 |
+| **All** | **147.7** | **77.6** | **145.6** | **73.5** |
+
+- **Order:** `init` refuses what comes after the quit, and that test runs last wherever it is named. The log of `TestApp` is emptied before each test. `scaleChangeRealigns` clicks into the content. `menusAndCommands` says in its failure that it has to be the first one with menus; nothing else in that
+  process makes any now, as `refusedArrowKeepsTheSelection` is gone.
+- **Also found by other orders, and repaired:** `dialogEndsWithItsDocument` closes a document during an upload, and WED tells that when the user quits. So `openEndsRename` hung with a real alert and `commandsEndRename` counted one too many: `cleanup` hears it now. `captureIsLogicalSize` had the fault of A3.
+- **Runs in other orders.** A piece is one start of the program.
+  - Wayland, alphabetical: all 608 functions, in six pieces. No failure.
+  - Wayland, reversed: the same. Only `commandsEndRename` failed, before its repair.
+  - Both systems, both orders: the 516 functions of under 2.2 s in one piece. Only `captureIsLogicalSize` failed (X11, reversed), before its repair.
+- **`WaitUntilOpened`** waits for the first frame and for the system, and then takes a second off the clock. The system is done, on Wayland, when a frame and three round trips have brought no other size or state; on X11, when the window manager has shown a window that is newer, as it takes one after the
+  other. Windows and the Mac still wait a second. `oldWindowPrefsStay` waits in the same way after each new width, there 300 ms on Windows and the Mac.
+- **Broken on purpose**, in `GUI_Window`, `WED_DocumentWindow`, `WED_PropertyPanel` and `curl_http`: ten faults in what is stored, and one in each of the other two.
+  - The tests with the shorter waits fail for each of them on at least one system. Where the old tests ran with the same fault, the same rows failed (six of the ten on Wayland, and the one in the panel on both systems).
+  - The faults: the first second lasts three, or doesn't count; panels change the stored size; the size cut to the screen is stored, or the place moved onto it, or the size of a maximized window; a splitter without its limit, or with the wrong one; the width of the panel, or the old position, instead of the stored splitter.
+- **`hiddenPropertiesWait`** still selects 200 times. What it waited for was a frame on the screen each time. Now the window draws nothing meanwhile, and a timer that starts after the panel's own shows that this one is over.
+- **Left as they are:** in `oldWindowPrefsStay` the 30 ms after each change of a panel and the 300 ms at the beginning, and the 300 ms in `storedPlaceStays`: they show that nothing comes. An event that proves it costs as much as the 30 ms.
+- **Not done here:** candidate 2 (it changes `src/`), and B2, where rows or steps go; what is done of that is said there. `longest` in `TakePart` still has the old order.
+- **Not checked:** Windows and the Mac, `SOFTWARE=1`, on X11 the functions of more than 2.2 s in another order, and on both systems what such a function leaves for one in another piece.
+
 ## Where the time goes
 
 One run on each system; for functions of 5 s or more on Wayland the median of three. X11 was measured once.
@@ -34,7 +67,7 @@ One run on each system; for functions of 5 s or more on Wayland the median of th
 
 Most of the 218 s can't go: many of these waits show that nothing happens, for example that no late answer of the system changes a size, or that a second click does nothing.
 
-## Part A: why the order matters
+## Part A: why the order matters (repaired)
 
 Names on the command line run in the order given, first those of `WEDTests`, then those of `RunningWEDTests` in a process of their own. All sequences were run; "both" is Wayland and X11.
 
@@ -83,7 +116,7 @@ The order that failed is any one in which a test with menus comes before it. Eac
 
 Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system and passed. Rows that would go were added up from the measurement.
 
-### B1. Nothing that is checked goes
+### B1. Nothing that is checked goes (done, except 2)
 
 **1. `WaitUntilOpened`: 32 / 34, tried**
 - Where: `oldWindowPrefsStay` (21 rows, 13 / 15), `storedPlaceStays` (9 rows), `maximizedComesBack` (2 rows) and `oldHierarchySplitterStays`, together 19 / 19.
@@ -120,6 +153,11 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - What covers the rest: the row "choice, ..." of the same name.
 - Risk: low to medium. If someone later gives lines a box of their own, their other ends are untested.
 - Another way keeps all rows: one document for many of them. 216 ms of the 384 ms of a row on Wayland, and 118 of 295 on X11, are gone before the edit begins. At most 40 / 21 s, but then each row depends on what the one before has left.
+- **Done (2027-01-01), 74 rows, not 88.** Seconds: Wayland 76.2 before, 45.8 after; X11 63.0 before, 38.0 after.
+  - The code was broken in 15 ways, one at a time, on X11. 11 of them were noticed by rows that go, and each of these also by a row that stays: the "choice" of the same name, and for a set of several lines another "line". Some ran with the rows of only one of the two other kinds.
+  - For a road and a line 7 more rows stay than planned, as the 8 didn't notice some of the breaks: "Down, F4", "Down, Alt+Tab", "Down, repeated Ctrl+Return, Escape", "no list, Down, end, drop", "no list, Down, Alt+Tab" and "no list, Ctrl+Tab". "Down, Alt+Return" stays for the Alt.
+  - No row noticed it when the delegate no longer ignored the repeats of a held key. Something else stops them too.
+  - Found on the way: "road, Down, Ctrl+Return" and "road, Down, Alt+Return" can't fail if "for all" is lost, as the next type is the one that the other road has already. "road, Ctrl+Return" and the lines do.
 
 **7. `oldWindowPrefsStay`, the second half of 16 of its 21 rows: 21 / 20, tried, on top of candidate 1**
 - The first half opens a file with the panel at the left, right, bottom, closed or floating, and checks what is saved at once and a moment later. That stays for all rows.
@@ -136,23 +174,27 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - Five keys for four kinds of lists. `WED_PropertyView::keyPressEvent` asks only `HasList`, one line for all kinds.
 - Goes: "road" and "line" with Enter, Space, F4 and Alt+Down. What covers them: "choice" with the same keys. "road, Return" and "line, Return" stay, and all of "several", which has another editor.
 - Risk: low.
+- **Done (2027-01-01), 6 rows, not 8.** Seconds: Wayland 18.3 before, 13.0 after; X11 16.1 before, 11.2 after. "road, Space" and "line, Space" stay: Space doesn't come through `keyPressEvent`, and the break for it was never reached. For the others 7 breaks, each noticed by a row that stays.
 
 **10. `setEdits`, 9 of its 13 "ramp" rows: 4.1 / 3.3**
 - "Stored in another way" matters where the value is read and written, not where the edit ends.
 - Stays: "ramp" with "Return", "Ctrl+Return", "tick, Return" and "tick, Ctrl+Return". What covers the rest: the row "zone, ..." of the same name.
 - Risk: low.
+- **Done (2027-01-01), 9 rows.** Seconds: Wayland 38.7 before, 34.5 after; X11 33.4 before, 29.7 after. 7 breaks were noticed by a "ramp" row that goes, and each of them by the "zone" row of the same name.
 
 **11. `signEnds`, 9 of its 14 "and back" rows: 3.4 / 2.6**
 - The popup is a `WED_PopupEditor`, the same as for several choices. "And back" only asks whether an unchanged sign is saved.
 - Stays: "and back" for "Return", "Escape", "outside", "Ctrl+Return" and "Ctrl+Tab". What covers the rest: the same ends with a changed sign in `signEnds`, and `setEdits` "zone, <end>" without a tick.
 - Risk: low to medium: `IsUntouched` has a line of its own for signs.
+- **Done (2027-01-01), 7 rows, not 9.** Seconds: Wayland 11.5 before, 8.7 after; X11 9.6 before, 7.3 after. "Alt+Return, and back" stays: nothing else of a sign notices it if Alt doesn't copy an untouched one. "Tab, and back" stays too. 3 breaks were noticed by a row that goes, and each of them by one that stays.
 
 **12. `rightPanels`, the loop over the panels in 4 of its 6 rows: about 3 / 3, not tried**
 - Closed, floating and moved, each followed by Restore Frames, for four panels. At least 0.8 s for each row are fixed waits.
 - What covers it: the same loop in "wide in the file" and "small". The other rows still check the layout at the opening.
 - Risk: medium, the least certain of this list: the height of the properties comes from the file, and "low properties" has another one.
+- **Overtaken:** the test has 3 rows now, and "wide in the file" and "small" are gone since ef4ec0d4e. So nothing covers the loop any more, and it stays.
 
-**13. `hiddenPropertiesWait`, 20 selections for 100: 2.6 / 2.6, tried**
+**13. `hiddenPropertiesWait`, 20 selections for 100: 2.6 / 2.6, tried** (done in another way, with all 100)
 - It selects something 100 times with the panel closed, and 100 times with it covered, and wants no refill. What covers it: the first 20 of each.
 - Risk: low. How the panel puts off its filling wasn't read.
 

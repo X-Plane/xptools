@@ -40,7 +40,12 @@ static void		SayRow(void)
 	if (say) fprintf(stderr, "ROW    : %s\n", row ? row : "");
 }
 
-	void WEDTests::init()	{ SayRow(); CheckClipboard(true); }
+	void WEDTests::init()
+	{
+		SayRow();
+		CheckClipboard(true);
+		static_cast<TestApp *>(gApplication)->log.clear();
+	}
 	void WEDTests::cleanup()
 	{
 		GUI_SetPixelScale(1);
@@ -129,12 +134,13 @@ static void		SayRow(void)
 		QVERIFY2(said.contains("--cache=<folder>"), said);
 		QVERIFY(!dir.exists("wed.prefs") && !dir.exists("cache/wed_file_cache"));
 	}
-static std::chrono::steady_clock::time_point	ReadDrawnAt(const GUI_Window& window);
+static std::chrono::steady_clock::time_point&	DrawnAtOf(GUI_Window& window);
 template<std::chrono::steady_clock::time_point GUI_Window::* M> struct ExposeDrawnAt {
-	friend std::chrono::steady_clock::time_point	ReadDrawnAt(const GUI_Window& window)	{ return window.*M; }
+	friend std::chrono::steady_clock::time_point&	DrawnAtOf(GUI_Window& window)	{ return window.*M; }
 };
 template struct ExposeDrawnAt<&GUI_Window::mDrawnAt>;
-std::chrono::steady_clock::time_point	DrawnAt(const GUI_Window& window)		{ return ReadDrawnAt(window); }
+std::chrono::steady_clock::time_point	DrawnAt(GUI_Window& window)					{ return DrawnAtOf(window); }
+void	DrawnEarlier(GUI_Window& window, std::chrono::steady_clock::duration by)	{ DrawnAtOf(window) -= by; }
 static const bool	sKeep = !QStringList({ "", "0" }).contains(qEnvironmentVariable("KEEP"));	// the scratch folder stays, with the packages of failed tests in "failed"
 static bool			sFinished = false;		// not so if something calls exit()
 static int			sFailed = 1;			// also if WED ends before the tests have run
@@ -184,6 +190,7 @@ static int			sFailed = 1;			// also if WED ends before the tests have run
 		mPool.emplace();
 #endif
 		SayRow();
+		QVERIFY2(!sQuitTested, "WED has quit in an earlier test, so this one can't run: closeByBoxShortcutAndQuit has to be the last one");
 		CheckClipboard(true);
 		mWatchdog.start(120000);
 		SetDefaultWindow(800, 500);
@@ -237,6 +244,12 @@ static int			sFailed = 1;			// also if WED ends before the tests have run
 			if (im->owner == mStart || dynamic_cast<WED_DocumentWindow *>(im->owner)) keep.push_back(im);
 		CloseExtraWindows(keep);
 		CloseAll();
+#if HAS_GATEWAY
+		gPlatformModalHooks = &kHooks;
+		const int told = sAlerts.size();
+		WED_TellCutUploads();							// of a document that closed during one. Else CanQuit tells it, in some later test
+		for (int n = told; n < sAlerts.size(); ++n) qInfo("after the test: %s", qPrintable(sAlerts[n]));
+#endif
 		DeleteNewScenery();
 		GUI_SetPrefString("qt", "document_panels", "");
 		QTRY_COMPARE(Windows(), vector<XWinQtImpl *>{ ImplOf(mStart) });
@@ -502,7 +515,7 @@ static bool	TakePart(bool run[2], QStringList args[2])
 {
 	static const QStringList run_alone = { "bigHierarchy", "bigSelection", "bigTreeDrag", "missingObjectsCostNothingToMeasure",
 		"manyMissingFilesAreAdded", "missingObjectIsLookedForOnce" };		// these two need inotify (FolderReads), and many displays at once can use up what the user may have
-	// Longest first, 111 to 18 seconds, as measured in 12 parts at once on Wayland. For new times: "-o times.xml,junitxml -o -,txt" as arguments of each part
+	// Longest first, 111 to 18 seconds, as measured in 12 parts at once on Wayland, before some of them were made faster. For new times: "-o times.xml,junitxml -o -,txt" as arguments of each part
 	static const QStringList longest = { "listEdits", "oldWindowPrefsStay", "dsfBadNumbers", "failedSave", "dsfTextWrongOrder", "setEdits", "renameAsks",
 		"openedWithoutLibrary", "damagedAgp", "everyStepOfSaving", "storedPlaceStays", "everyShortcutWithWrongSelection", "dragFromTheProperties", "backupStaysGood",
 		"numbersAsTyped", "panelsStayInTheSession", "damagedDSF", "revertDamagedFile", "propertyWrites", "everyShortcutWithEmptySelection",
@@ -547,6 +560,15 @@ static bool	TakePart(bool run[2], QStringList args[2])
 	}
 	printf("PART   : %s runs %d of %d tests\n", qPrintable(part), int(mine.size()), int(functions.size()));
 	return true;
+}
+
+// Nothing can run after the test in which WED quits, so it comes last, wherever it is named
+static void	QuitLast(QStringList& args)
+{
+	QStringList quits;
+	for (int n = args.size() - 1; n > 0; --n)
+		if (IsName(args, n) && args[n].section(':', 0, 0) == "closeByBoxShortcutAndQuit") quits.prepend(args.takeAt(n));
+	args << quits;
 }
 
 #if APL && !WITH_ASAN
@@ -610,6 +632,7 @@ int main(int argc, char ** argv)
 		fprintf(stderr, "FAIL!  : WEDQTTEST_PART is neither like 1/3 nor \"alone\"\n");
 		return 1;
 	}
+	QuitLast(args[1]);
 	const QByteArray bars = qgetenv("WEDQTTEST_BARS");
 	if (!bars.isEmpty() && bars != "over" && bars != "beside")
 	{

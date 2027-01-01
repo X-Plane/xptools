@@ -220,51 +220,68 @@ static WED_file_cache_request	TestRequest(const string& path)
 #endif
 	}
 
-	void RunningWEDTests::uploadTimeouts_data()
-	{
-		QTest::addColumn<QString>("path");
-		QTest::addColumn<int>("size");
-		QTest::addColumn<int>("answer_after");					// seconds; -1: never
-		QTest::newRow("late answer") << "scenery" << 1000 << 4;
-		QTest::newRow("no answer") << "scenery" << 1000 << -1;
-		QTest::newRow("slow connection") << "slow" << 8000000 << 0;
-		QTest::newRow("download") << "file" << 0 << -1;			// has only the shorter time
-	}
-	void RunningWEDTests::uploadTimeouts()
+	void RunningWEDTests::uploadTimeouts()						// four at the same time, as each only waits
 	{
 #if HAS_GATEWAY
-		QFETCH(QString, path);
-		QFETCH(int, size);
-		QFETCH(int, answer_after);
-		QVERIFY(sGateway->Url().find("http://127.0.0.1:") == 0);
+		struct Case {
+			const char *	name;
+			const char *	path;
+			int				size;
+			int				answer_after;						// seconds; -1: never
+			string			body;
+			vector<char>	answer;
+			std::unique_ptr<curl_http_get_file>	put;
+			FakeGateway		gateway;							// ends first, as put waits for its thread
+			QElapsedTimer	clock;
+			qint64			took = -1;
+		} cases[] = {
+			{ "late answer", "scenery", 1000, 4 },
+			{ "no answer", "scenery", 1000, -1 },
+			{ "slow connection", "slow", 8000000, 0 },
+			{ "download", "file", 0, -1 } };					// has only the shorter time
 		auto timeouts = qScopeGuard([] { curl_http_get_file::set_timeouts(30, 180); });
 		curl_http_get_file::set_timeouts(2, 6);					// its clock has whole seconds
-		sGateway->hold = answer_after != 0;
-		const string body(size, 'x');
-		vector<char> answer;
-		QElapsedTimer clock;
-		clock.start();
-		curl_http_get_file put(sGateway->Url() + path.toStdString(), nullptr, size ? &body : nullptr, &answer, true);
-		if (answer_after > 0)
+		for (Case& c : cases)
 		{
-			QTest::qWait(answer_after * 1000);
-			sGateway->hold = false;
+			QVERIFY(c.gateway.Url().find("http://127.0.0.1:") == 0);
+			c.gateway.hold = c.answer_after != 0;
+			c.body.assign(c.size, 'x');
+			c.clock.start();
+			c.put.reset(new curl_http_get_file(c.gateway.Url() + c.path, nullptr, c.size ? &c.body : nullptr, &c.answer, true));
 		}
-		QTRY_VERIFY_WITH_TIMEOUT(put.is_done(), 20000);
-		if (answer_after < 0)
+		(void) QTest::qWaitFor([&]
 		{
-			QVERIFY(!put.is_ok());
-			QCOMPARE(put.get_error(), int(CURLE_OPERATION_TIMEDOUT));
-			bool uncertain = false;
-			if (size) QVERIFY(WED_UploadErrorText(put, uncertain).find("may have arrived") != string::npos && uncertain);
-			const int limit = size ? 6000 : 2000;
-			QVERIFY2(clock.elapsed() > limit - 1000 && clock.elapsed() < limit + 3000, QTest::toString(clock.elapsed()));
-		}
-		else
+			bool all = true;
+			for (Case& c : cases)
+			{
+				if (c.answer_after > 0 && c.clock.elapsed() >= c.answer_after * 1000) c.gateway.hold = false;
+				if (c.took < 0 && c.put->is_done()) c.took = c.clock.elapsed();
+				all &= c.took >= 0;
+			}
+			return all;
+		}, 24000);
+		const auto check = [](Case& c)
 		{
-			QVERIFY2(put.is_ok(), QTest::toString(put.get_error()));
-			QCOMPARE(string(answer.begin(), answer.end()), size > 1000 ? to_string(size) : string("{\"sceneryId\": 4711}"));
-		}
+			const auto said = [&](const QString& what) { return (QString(c.name) + ": " + what).toUtf8(); };
+			QVERIFY2(c.took >= 0, said("never ends"));
+			const int error = c.put->is_ok() ? CURLE_OK : c.put->get_error();
+			if (c.answer_after < 0)
+			{
+				QVERIFY2(!c.put->is_ok(), said("is taken for sent"));
+				QVERIFY2(error == CURLE_OPERATION_TIMEDOUT, said(QString("error %1").arg(error)));
+				bool uncertain = false;
+				if (c.size) QVERIFY2(WED_UploadErrorText(*c.put, uncertain).find("may have arrived") != string::npos && uncertain, said("the text doesn't say that it may have arrived"));
+				const int limit = c.size ? 6000 : 2000;
+				QVERIFY2(c.took > limit - 1000 && c.took < limit + 3000, said(QString("%1 ms").arg(c.took)));
+			}
+			else
+			{
+				QVERIFY2(c.put->is_ok(), said(QString("error %1").arg(error)));
+				const string answer(c.answer.begin(), c.answer.end());
+				QVERIFY2(answer == (c.size > 1000 ? to_string(c.size) : string("{\"sceneryId\": 4711}")), said(QString::fromStdString(answer)));
+			}
+		};
+		for (Case& c : cases) check(c);
 #endif
 	}
 

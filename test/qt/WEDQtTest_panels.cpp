@@ -76,6 +76,7 @@
 		QString bad;							// all scales, to compare them
 		TestWindow w;
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
+		QTRY_VERIFY(w.mImpl->ready && w.mImpl->content->size() == QSize(400, 300));		// see scaleChangeRealigns
 		for (float s : { 0.0f, 1.25f, 1.5f, 2.0f })		// 0: the real one
 		{
 			w.SetPixelScaleForTest(s);
@@ -204,6 +205,8 @@
 	{
 		TestWindow w;
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
+		QTRY_VERIFY(w.mImpl->ready && w.mImpl->content->size() == QSize(400, 300));		// after a test with menus it has a bar, and on X11 grows for it
+		const int top = ContentRect(w.mImpl).top();
 		Picture before;
 		for (float s : { 1.0f, 2.0f, 1.0f })
 		{
@@ -217,8 +220,8 @@
 			right.hits.clear();
 			for (int x : { 132, 133 })
 			{
-				QTest::mousePress(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(x, 10));
-				QTest::mouseRelease(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(x, 10));
+				QTest::mousePress(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(x, top + 10));
+				QTest::mouseRelease(w.mImpl->windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(x, top + 10));
 			}
 			QCOMPARE(left.hits, vector<QPoint>{ QPoint(132, 290) });
 			QCOMPARE(right.hits, vector<QPoint>{ QPoint(133, 290) });
@@ -448,11 +451,51 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 
 #define VERIFY_PLACES(ok)	QVERIFY2(ok, qPrintable(Panels(doc).Places()))
 
-	// Before that a new size counts as the system's doing: see GUI_Window::GLReshaped
+	// Until the system has said all that it has to say to what the document's window has asked for, such as another size. False if that never ends.
+	// Windows and the Mac have no sign for it, so there this only waits for so many ms.
+	bool	RunningWEDTests::SystemHasAnswered(const Doc& doc, int ms)
+	{
+		const QString system = QGuiApplication::platformName();
+		XWinQtImpl * im = ImplOf(doc.w);
+		if (system == "xcb")								// once the window manager has shown a later window, as it takes one after the other
+		{
+			QWidget later(nullptr, Qt::Tool | Qt::WindowDoesNotAcceptFocus);
+			later.setAttribute(Qt::WA_ShowWithoutActivating);
+			later.setGeometry(0, 0, 50, 50);
+			later.show();
+			return QTest::qWaitForWindowExposed(&later, 20000);
+		}
+		if (!system.startsWith("wayland"))
+		{
+			QTest::qWait(ms);
+			return true;
+		}
+		// It hears of a size with the frame that has it. KWin sends a new one only after it has answered other requests, so one round trip isn't enough.
+		// What it has sent can lead to another frame.
+		for (int n = 0; n < 20; ++n)
+		{
+			const QSize size = im->QWidget::size();
+			const auto states = im->windowState();
+			WaitForFrame(doc);
+			if (QTest::currentTestFailed()) return false;
+			for (int trip = 0; trip < 3; ++trip)
+			{
+				WaitForCompositor();
+				QCoreApplication::processEvents();
+			}
+			if (im->QWidget::size() == size && im->windowState() == states) return true;
+		}
+		return false;
+	}
+
+	// In the first second a new size counts as the system's doing: see GUI_Window::GLReshaped. Once the system has answered, that second is taken off the clock.
+	// That WED really waits for it is tested in sizeToStoreWithPanel.
 	void	RunningWEDTests::WaitUntilOpened(const Doc& doc)
 	{
 		const std::chrono::steady_clock::time_point never;
-		QTRY_VERIFY(DrawnAt(*doc.w) != never && std::chrono::steady_clock::now() - DrawnAt(*doc.w) > std::chrono::seconds(1));
+		QTRY_VERIFY(DrawnAt(*doc.w) != never);
+		QVERIFY(SystemHasAnswered(doc, 1000));
+		DrawnEarlier(*doc.w, std::chrono::seconds(1));
 	}
 
 	void RunningWEDTests::panelFocusEndsOldEdit()
@@ -2160,7 +2203,8 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 			if (from == "open name" || from == "open sign in the hierarchy")
 			{
 				tree.list->setCurrentIndex(tree.Row(from == "open name" ? "Hangar" : sign));
-				QVERIFY(in.HasFocus() || (tree.list->setFocus(), in.HasFocus()));
+				tree.list->setFocus();
+				QVERIFY(in.HasFocus());
 				if (from == "open name")	key(edit);
 				else						QVERIFY(in.Pops([&] { key(edit); }));
 				if (from == "open name")	{ QVERIFY(tree.Editor()); key(Qt::Key_X, "x"); QCOMPARE(tree.Editor()->text(), QString("x")); }
@@ -3020,7 +3064,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		{
 			if (wide > ImplOf(doc.w)->screen()->availableGeometry().width() - 50) continue;
 			ImplOf(doc.w)->resize(wide, ImplOf(doc.w)->height());
-			QTest::qWait(300);
+			QVERIFY(SystemHasAnswered(doc, 300));
 			wide = ImplOf(doc.w)->width();					// the panels can need more
 			const QStringList now = saved();
 			QCOMPARE(now[2], QString::number(wide));
@@ -3380,6 +3424,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 			Open(doc);
 			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 			WaitUntilOpened(doc);
+			QTRY_VERIFY(!static_cast<QMainWindowLayout *>(ImplOf(doc.w)->layout())->restoredState);		// Qt can lay out the panels again until then
 		};
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		if (stored) ImplOf(doc.w)->showMaximized();
