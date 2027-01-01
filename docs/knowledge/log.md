@@ -466,3 +466,4 @@
 2026-12-31 | fix | A tool may run no event loop when it gets a value: the note on `WED_ToolOption` said that it can → wed-map-and-tce.md
 2026-12-31 | fix | The view of the map stays the same with save, close and open, at every zoom; one of the whole world doubled its width each time. Prefs of older versions that are wider than the world show the world → wed-map-and-tce.md, decision 450, punch list
 2026-12-31 | update | `WEDQtTest.cpp` is split by area: the code of the tests in `WEDQtTest_*.cpp`, helpers and the two classes, whose order is the order of a run, in `WEDQtTest.h` → decision 460
+2027-01-01 | update | The tests of `WEDQtTest` don't depend on their order any more, and eight of them wait for what happens instead of for a time, 70 s less on Wayland and 72 on X11 → gui-framework.md, `docs/superpowers/qt-widgets/test-costs.md`
