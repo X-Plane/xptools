@@ -2659,3 +2659,11 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - The code in the new files is indented by one tab, as it was in the class: the lines are the same, so `git diff --color-moved` shows what has moved, and `git blame --minimal -C -C` finds who wrote them. Without `--minimal` git gives up, as the old file is too long.
 - Helpers of one area are in its file, all others in `WEDQtTest.h`. What was `static` is `inline` there, so that all files share one `sAlerts`.
 - **Reverse:** the commit.
+
+## 485. The map draws one more frame after it is shown, not two (2027-01-01, speed)
+
+- **Question:** decision 39 gave each OpenGL widget two more frames after each show, as they cost nothing that can be seen. In Los Angeles each frame of the map takes 0.1 s.
+- **Choice:** the content of an `XWinGL` gets one. The second is for a panel that gets another system window, and the content of a window never does. The library preview and the texture editor keep two.
+- One is still needed: on Wayland the first frame has no room for the title bar where Qt draws that.
+- **Not tried:** Windows and the Mac. They had no more frames at all before decision 39.
+- **Reverse:** the constructor of `XWinQtGL`.
