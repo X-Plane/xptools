@@ -720,15 +720,4 @@ Helpers. All names of packages are `string`:
 - [ ] **Step 6: Report.** In `slice-report.md`: part 5 done, results of the test runs in its table's form, pictures of the start window in light and dark, "What users notice" from above, and the list below. In the main plan note at part 5 where the detailed plan is.
 - [ ] **Step 7: Commit** `Docs: part 5, start window and simple dialogs`.
 
-**To check on Windows and on a Mac (goes into the report):**
-
-1. All test programs and MCP scripts. `WED.rc` has four lines less: WED must link on Windows, and the logo must appear in the start window and in About.
-2. Mac: Return on a package renames, Cmd+O opens, also with the start window as the only one.
-3. Mac: About and Preferences in the app menu, from the start window, from a document and with the other dialog open. Quit from the app menu with a dialog active.
-4. Mac: with the cursor in the tile URL, Cmd+X, C, V, A and Z change the text. `Edit > Cut` from the menu with the mouse is grey and leaves the document alone.
-5. Mac: the menu bar with the start window active has all menus.
-6. Windows: Alt and arrow keys in the start window's menu; Alt+F4 in both dialogs closes only the dialog.
-7. Light and dark, also with the change while WED runs; 150 % and 200 %; moving the start window to a screen with another scale. The logo may be softer above 100 %, as its picture is only 206 pixels high.
-8. The start-up messages appear, and the window doesn't jump.
-9. Rename a package that Explorer or X-Plane has open on Windows: one alert, the old name stays.
-10. A dialog stays in front of its window, and WED comes back to a window of its own after it closes.
+**To check by hand:** the one list for all parts is [in the report](../qt-widgets/slice-report.md#to-check-by-hand).

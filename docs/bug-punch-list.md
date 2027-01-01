@@ -530,6 +530,12 @@ doesn't say so. Missing objects are handled since 2026-12-29 (decision 220).
 From source, 2027-01-01: `setup_tile` (`src/WEDCore/WED_ResourceMgr.cpp`) starts the box at 999 and -999, and only objects change the height. So a tile with only a picture or facades counts as 2 km large in the library
 preview, which then shows it tiny, with "max h=-999.0m", and as visible from 1 km away on the map. Likely fix direction: start the height at 0, as the tile lies on the ground.
 
+### An object with only lines or lights of its own isn't drawn on the map
+From source, 2027-01-01, not tried. It is about `VLINE` and `VLIGHT` in an OBJ without a `VT`; none of X-Plane's own files is like that. `XObj8Read` (`src/Obj/XObjReadWrite.cpp`) makes the box from the triangles alone, so it has no size. `WED_PreviewLayer::DrawEntityVisualization`
+then leaves the object out as smaller than `MIN_PIXELS_PREVIEW`, though `ObjDraw8` can draw both kinds. It can still be selected. The library preview takes its scale from the same box, so it is probably empty too.
+In `master` the code is the same, but there the box is whatever was in the memory, so it is a matter of chance. Fix direction: add the boxes of `geo_lines` and `geo_lights`, as `src/Utils/ObjUtils.cpp` does.
+See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#obj-library-as-wed-uses-it).
+
 ### All but the last tile of an `.agp` are moved and turned twice
 From source, 2026-12-25: `WED_ResourceMgr::GetAGP` calls `setup_tile` for a finished tile when the next `TILE` begins, and at the end for all tiles again. So the anchor is subtracted twice and `ROTATION`
 applied twice for each but the last one. The map and "Break Apart" use the first tile. Most of X-Plane's `.agp` files have only one. A fix changes what users see, so compare with X-Plane first.
@@ -629,6 +635,16 @@ Priority not set; filed low.
 The command is always enabled, but it only moves the camera of the 3D preview (`wed_ShowMapAreaInPreviewWindow` in `WED_DocumentWindow::HandleCommand`). With the window closed nothing visible happens.
 Seen on Linux, 2026-12-31, and the same before the port to Qt. Fix direction: show the window too, as its name promises, or disable the command while it is closed.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
+
+### The scale bar of the map stops at 300, and the position beside the world isn't a real one
+Seen on a Mac with the whole world in view, 2027-01-01; the code is the same in `master`. Both are in the text at the lower left of the map (`src/WEDMap/WED_Map.cpp`).
+- **Scale:** the bar stands for 1, 3, 10, 30, 100 or 300 m (or feet), and for nothing longer. Further out it still says 300 and only gets shorter, until nothing is left of it. Fix: go on with 1000, 3000 and so on.
+- **Position:** with the pointer beside the world the longitude goes on past 180, for example -359.58, as `WED_MapZoomerNew::XPixelToLon` doesn't limit it. Fix: bring it into -180 to 180 for the text, or show none there.
+See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md#coordinate-systems).
+
+### Who unticks everything in some sets gets the old value back without a hint
+From source, 2027-01-01. `WED_PropIntEnumBitfield::SetProperty` (`src/WEDCore/WED_PropertyHelper.cpp`) ignores an empty set where the property can't be empty: Equipment Type of a ramp, Traffic Type and Operations of a runway use. As in the WED before the port. Fix direction: don't let the last tick be taken away, or say why.
+See [wed-ui-panes.md](knowledge/wed-ui-panes.md#table-of-properties-wed_propertydelegateqt).
 
 ### Polygons are drawn over the text of the map tiles
 "0/6 Tiles 0 errs" and the credit of OpenStreetMap at the bottom of the map disappear behind forests and other filled polygons. `WED_SlippyMap::DrawVisualization` draws them together with the tiles,

@@ -2696,3 +2696,28 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   or a layout of the user's with the properties that low.
 - **Who notices:** nobody, except that narrow panels no longer come from nowhere.
 - **Reverse:** `XWinQtImpl::PanelPlaces`.
+
+## 500. `GUI_Pane` and `GUI_Window` stay as the host of the map (2027-01-01, part 11, tasks 1 and 7)
+
+- **Question:** the map, the texture editor and the 3D preview are the last that use them. Should the map become an `XWinQtCanvas` of its own?
+- **Options:** replace the host; or take out only what the old controls needed.
+- **Choice:** the second. Popups, focus traps, drag and drop, tips and cursors of panes are gone. For the 3D preview see 438.
+- **Reason:** the map's tools and the MCP server rely on the host: it keeps the mouse for a pane during a drag, and holds commands back until the button is up. A change would touch all tools, and a user would see nothing of it.
+- **Cost:** newcomers have to learn a layer of our own. It belongs to the plan for a new 3D view, if one comes.
+- **Reverse:** nothing to take back. What went is in the commits of part 11, task 1 (420 to 422).
+
+## 501. Files that had no user before the port either are listed, not deleted (2027-01-01, part 11, tasks 2 and 7)
+
+- **Question:** the search for dead files also found sources, headers and pictures that the port didn't orphan. Delete them too?
+- **Choice:** no. Only what the maintainer had decided on and what the port left without a user is deleted. The rest is in the punch list, "Files without a user, to be decided".
+- **Reason:** the project's rule: code that looks dead is flagged, as some of it is for one platform or another tool.
+- **Cost:** they stay in the repository, and some of them in every WED, until somebody decides.
+- **Reverse:** delete what the entry names.
+
+## 502. The article on the GUI is three articles (2027-01-01, part 11, tasks 4 and 7)
+
+- **Question:** `gui-framework.md` had more than 700 lines about two layers and the tests. The plan had two articles.
+- **Choice:** three: `gui-framework.md` for `src/GUI`, `qt-window-layer.md` for the window layer on Qt, and `qt-tests.md` for the test programs and the sanitizers. `scripts/check_links.py` checks the links between them.
+- **Reason:** who writes a test doesn't need the window layer, and the other way round.
+- **Cost:** links from outside to sections that moved are broken. Older entries of `log.md` still name `gui-framework.md` for what has moved.
+- **Reverse:** put the files together again; `check_links.py` shows which links to change.

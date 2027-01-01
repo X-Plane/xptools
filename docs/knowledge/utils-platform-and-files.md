@@ -308,7 +308,7 @@ target, and the change applies to all of them.
   copies texture ↔ draped texture when only one is present. Code that calls `XObj8Read` directly
   gets none of this. See [wed-core-services.md](wed-core-services.md).
 - **The box (`xyz_min`, `xyz_max`) is that of the triangles.** An object without any, such as a lone light (165 of X-Plane's), has a box of no size at its
-  origin: `get_minmax` sets both to 0. WED draws no named lights, so the map then leaves out its preview as too small, but it can still be seen and selected
+  origin: `get_minmax` sets both to 0. WED draws no named lights, so nothing is lost when the map leaves out its preview as too small. One with only `VLINE` or `VLIGHT` is left out as well, though `ObjDraw8` could draw it (punch list). Each can still be seen and selected
   there, and in an `.agp` only its place counts.
 - **GPU buffers:** with `XOBJ8_USE_VBO`, `ObjDraw` creates `geo_VBO`/`idx_VBO` on first draw by
   `const_cast`ing the `const XObj8`. They're shared across windows only because all WED GL

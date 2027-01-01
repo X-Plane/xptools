@@ -536,15 +536,4 @@ bool	MousePanel(const vector<pair<int, int> >& points, int button, int flags);
 - [ ] **Step 5: Report.** In `slice-report.md`: mark part 7 as done, with the results of the test runs in its table's form, "What users notice" from above, and the list below. In its leftovers for part 7: closing inside a selection and `damagedLayout` with a hidden window are done. The offsets in `test_library_panel` that fit one style are only partly gone: left for part 8, which replaces the hierarchy, are `x` 9 and 40 for the strip and the panel, and 231 and 205 for a name in the hierarchy. In the main plan change part 7's "Canvas host" text to what was built, and name the question of a host in part 9.
 - [ ] **Step 6: Commit** `Docs: part 7, the library preview panel`.
 
-**To check on Windows and on a Mac (goes into the report):**
-
-1. All test programs and MCP scripts, as in the list for the first slice. Heights of titles and strips differ, so `previewPanel` and `test_library_panel` may need other tolerances.
-2. The preview shows a picture, and its edges are smooth. On a Retina Mac this is new: the old code switched smoothing off there.
-3. Move the floating preview to a screen with another scale. The picture must stay sharp and fill the panel; the map must not change.
-4. Float, dock, hide and show it with an object in it: never black or empty.
-5. Right drag on a facade with a mouse, and on a Mac with a two-finger press and with Ctrl and a drag.
-6. The variant button and the text in light and dark, also with the change while WED runs.
-7. On a Mac: while a name is being edited, click the variant button. Buttons take no focus there, so the edit may stay open; the name must not be lost.
-8. Windows with an old graphics driver, or a virtual machine: a picture without smooth edges is fine, none is not.
-9. Float the preview with nothing selected. Its strip button must hide it, and show it again. By Qt's source this would fail without the exception for floating panels, and Linux can't show it.
-10. On a Mac, zoom with the trackpad. `angleDelta` is small there; the map uses `pixelDelta` for that reason (`XWin.qt.cpp`). If the preview zooms too slowly, do the same.
+**To check by hand:** the one list for all parts is [in the report](../qt-widgets/slice-report.md#to-check-by-hand).

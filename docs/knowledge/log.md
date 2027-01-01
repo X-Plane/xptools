@@ -476,3 +476,4 @@
 2026-12-31 | update | A crash of `WEDQtTest` on the Mac prints its own stack, as macOS does not write a report for every one → qt-tests.md
 2027-01-01 | update | The properties go through the document once after a command, not twice; `WED_PropertyModel::Fill` says whether it changed something → wed-ui-panes.md
 2027-01-01 | fix | Only a press in the window itself, or in a floating panel of it, has Qt forget its copy of the layout, not one in any window → decision 476
+2027-01-01 | update | An object with only lines or lights of its own (`VLINE`, `VLIGHT`) has no box either, so the map leaves it out though it could be drawn → utils-platform-and-files.md
