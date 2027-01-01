@@ -41,6 +41,7 @@ pointer and use the clipboard. Many articles name the tests for what they say.
 - **On the Mac,** in CI or not:
   - `GetApplicationPath` is the folder of the bundle, so a test that starts the program again uses `ThisProgram`.
   - An alert is AppKit's own: a timer that closes it must call `WakeLoops` too.
+  - **WED never answers after a crash:** macOS then asks at its next start whether to open the windows again, before WED runs. `-ApplePersistenceIgnoreState YES` among WED's arguments prevents that. The scripts in `test/mcp/` don't give it.
   - **Nothing can close such an alert if it opens inside a call of `processEvents`:** Qt's timers and posted events then wait until that call ends (`QCocoaEventDispatcherPrivate::runLoopTimerCallback`), and `keyClick` and
     `qWait` are such calls. WED's own loops are those of `QEventLoop::exec`, where they do run. So such a test sets `Qt::AA_DontUseNativeDialogs` (`renameAsks`).
   - Each row of `RunningWEDTests` has an autorelease pool of its own on the Mac (`mPool`). AppKit drains one for each event, but all tests run in the same event: without it two system windows per document stayed to the end, and each row took longer than the one before. WED itself gives them back.

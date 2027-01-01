@@ -733,7 +733,7 @@ void	WED_HierarchyPanel::ReceiveMessage(
 		return;
 	}
 	inParam |= std::exchange(mMissed, 0);
-	if (inParam & (wed_Change_CreateDestroy | wed_Change_Topology))
+	if (inParam & (wed_Change_CreateDestroy | int(wed_Change_Topology)))
 	{
 		if (HasTypedName() && mArchive->Fetch(mWidgets->model->GetID(mWidgets->list->currentIndex())))
 		{

@@ -465,7 +465,7 @@ private Q_SLOTS:
 			OnDialog<QMessageBox>([&](QMessageBox * box)
 			{
 				parent = box->windowHandle()->transientParent();
-				QTest::qWaitFor([&] { return box->isActiveWindow(); }, 1000);		// so that the window isn't any more
+				(void) QTest::qWaitFor([&] { return box->isActiveWindow(); }, 1000);		// so that the window isn't any more
 				Click(box, "Discard");
 			});
 			return DoSaveDiscardDialog("1", "2");

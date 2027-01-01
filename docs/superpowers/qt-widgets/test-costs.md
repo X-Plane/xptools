@@ -252,3 +252,9 @@ Measured at bfc8562cf with 312 calls in 20 functions, KWin 6.8.4 and an NVIDIA c
 - **Repaired in the test:** `Front` drew one more frame at its end. On Wayland it now does so only if the document hasn't drawn since `Front` began. 12 to 14 ms for each call, so 41 to 48 s in the sum of all rows of a full run; that is computed, not run, and nothing was measured with `SOFTWARE=1` or side by side.
 - **Open:** a screen of 240 Hz for the tests (`kscreen-doctor output.1.addCustomMode`) saves far more: the 20 functions took 17.6 s instead of 34.8 on Wayland and 13.8 instead of 20.7 on X11. Not done, as it changes the timing of every test, and whether it works
   with `SOFTWARE=1` wasn't tried.
+
+## Left for later
+
+- The list `longest` in `TakePart` (`WEDQtTest.cpp`) has times from before the 96 rows went. Parts may end less evenly; nothing else depends on it.
+- `rightPanels`, item 12 above: its loop stays, as the rows that were to cover it are gone. Nor were the second half of `oldWindowPrefsStay` and `dragFromTheProperties` made cheaper.
+- On the Mac nobody has dragged tabbed or grouped floating panels, panels on a second screen or in full screen right after a document opened (decision 476).

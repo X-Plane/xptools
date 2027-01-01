@@ -135,7 +135,7 @@ file in `conan/profiles`.
     cmake --build build_Release --config Release --target WED       # macOS / Linux
     cmake --build vs_build --config Release --target WED            # Windows
 
-Omit `--target` to build every tool. On macOS you can instead open the generated Xcode project in
+Omit `--target` to build every tool. With Xcode `--clean-first` doesn't clean: it refuses, and still ends with 0. Delete the build folder and run `./cmake.sh` again instead. On macOS you can instead open the generated Xcode project in
 `build_<Config>`; on Windows, open the solution in `vs_build`.
 
 ### Building WED with a modified Qt

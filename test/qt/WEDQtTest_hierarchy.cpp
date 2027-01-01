@@ -26,7 +26,7 @@ struct FakeDrag {
 	explicit FakeDrag(const Hierarchy& t) : tree(t), data(t.model->mimeData({}))
 	{
 		tree.list->setDragDropMode(QAbstractItemView::DragDrop);
-		QDragEnterEvent e(QPoint(5, 5), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+		QDragEnterEvent e(QPointF(5, 5), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
 		QCoreApplication::sendEvent(tree.list->viewport(), &e);
 	}
 	~FakeDrag()
@@ -37,7 +37,7 @@ struct FakeDrag {
 	}
 	bool	Move(QPoint at) const							// true if it could be dropped there
 	{
-		QDragMoveEvent e(at, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+		QDragMoveEvent e(QPointF(at), Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
 		QCoreApplication::sendEvent(tree.list->viewport(), &e);
 		return e.isAccepted();
 	}
@@ -2989,7 +2989,7 @@ private:
 				QCOMPARE(rows(), 0);
 				doc.w->HandleCommand(gui_Redo);
 			}
-			timed("everything is new", 3.2, [&] { changed(wed_Change_CreateDestroy | wed_Change_Topology); });
+			timed("everything is new", 3.2, [&] { changed(wed_Change_CreateDestroy | int(wed_Change_Topology)); });
 			QCOMPARE(rows(), count + groups);
 			timed("nothing has changed", 1, [&] { changed(wed_Change_Topology); });
 			for (int each : { 1, 2 })							// not committed: the document's window would need long for so many
