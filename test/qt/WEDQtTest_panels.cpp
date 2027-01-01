@@ -86,11 +86,11 @@
 			};
 			Picture p = w.Capture();
 			// macOS without a graphics card, as in CI: in a new window the clear arrives, but what is drawn after it is missing in the first picture
-			// or the first two, without an error. No user has that renderer. On all others the first picture must be right, and there at the later scales.
+			// or the first few (more than four were seen), without an error. No user has that renderer. On all others the first picture must be right, and there at the later scales.
 			w.SetGLContext();
 			const bool drops = !strcmp((const char *) glGetString(GL_RENDERER), "Apple Software Renderer");
 			int more = 0;
-			for (; drops && s == 0 && more < 3 && !good(p); ++more) p = w.Capture();
+			for (; drops && s == 0 && more < 20 && !good(p); ++more) p = w.Capture();
 			if (more) fprintf(stderr, "DROPS  : %d more pictures until one was %s\n", more, good(p) ? "right" : "given up");
 			QCOMPARE(QSize(p.w, p.h), QSize(400, 300));
 			if (!good(p)) bad += QString("scale %1: %2; again: %3\n   ").arg(s).arg(Colors(p), Colors(w.Capture()));
