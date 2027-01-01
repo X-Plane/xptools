@@ -2836,11 +2836,11 @@ struct Blinking : QProxyStyle {
 	void RunningWEDTests::listEdits_data()
 	{
 		QTest::addColumn<QString>("name");
-		QTest::addColumn<QStringList>("things");					// the edited one first. Both have the property, with other values.
+		QTest::addColumn<QStringList>("things");					// the edited one first. Both have the property, with other values, and the other one isn't what the edit gives.
 		QTest::addColumn<QString>("by");
 		QTest::addColumn<QString>("changes");					// "", "one", or "all"
 		QTest::addColumn<QString>("how");						// "", "to the window": the keys, as ListKey does it, or "blinks": the list, as on the Mac
-		const std::pair<const char *, std::pair<const char *, QStringList>> kinds[] = { { "choice", { "Surface", { "09/27", "Lined" } } }, { "road", { "Type", { "Lane", "Road" } } },
+		const std::pair<const char *, std::pair<const char *, QStringList>> kinds[] = { { "choice", { "Surface", { "09/27", "Lined" } } }, { "road", { "Type", { "Lane", "Unknown" } } },
 			{ "line", { "Line Attributes", { "Lined", "Marked" } } } };
 		const std::pair<const char *, const char *> ends[] = {
 			{ "Return", "" }, { "Escape", "" }, { "outside", "" }, { "end, save", "" }, { "end, drop", "" }, { "Down, end, save", "" }, { "Down, Escape", "" },

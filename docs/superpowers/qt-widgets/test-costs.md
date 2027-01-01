@@ -47,7 +47,7 @@ Part A, and of part B what only waits. No row and no check is gone: the four row
   - The faults: the first second lasts three, or doesn't count; panels change the stored size; the size cut to the screen is stored, or the place moved onto it, or the size of a maximized window; a splitter without its limit, or with the wrong one; the width of the panel, or the old position, instead of the stored splitter.
 - **`hiddenPropertiesWait`** still selects 200 times. What it waited for was a frame on the screen each time. Now the window draws nothing meanwhile, and a timer that starts after the panel's own shows that this one is over.
 - **Left as they are:** in `oldWindowPrefsStay` the 30 ms after each change of a panel and the 300 ms at the beginning, and the 300 ms in `storedPlaceStays`: they show that nothing comes. An event that proves it costs as much as the 30 ms.
-- **Not done:** candidate 2 (it changes `src/`), and all of B2 where rows or steps go. `longest` in `TakePart` still has the old order.
+- **Not done here:** candidate 2 (it changes `src/`), and B2, where rows or steps go; what is done of that is said there. `longest` in `TakePart` still has the old order.
 - **Not checked:** Windows and the Mac, `SOFTWARE=1`, on X11 the functions of more than 2.2 s in another order, and on both systems what such a function leaves for one in another piece.
 
 ## Where the time goes
@@ -154,7 +154,7 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - Risk: low to medium. If someone later gives lines a box of their own, their other ends are untested.
 - Another way keeps all rows: one document for many of them. 216 ms of the 384 ms of a row on Wayland, and 118 of 295 on X11, are gone before the edit begins. At most 40 / 21 s, but then each row depends on what the one before has left.
 - **Done (2027-01-01), 74 rows, not 88.** Seconds: Wayland 76.2 before, 45.8 after; X11 63.0 before, 38.0 after.
-  - The code was broken in 15 ways, one at a time, on X11. 11 of them were noticed by rows that go, and each of these also by a row that stays: the "choice" of the same name. Some ran with the rows of only one of the two other kinds.
+  - The code was broken in 15 ways, one at a time, on X11. 11 of them were noticed by rows that go, and each of these also by a row that stays: the "choice" of the same name, and for a set of several lines another "line". Some ran with the rows of only one of the two other kinds.
   - For a road and a line 7 more rows stay than planned, as the 8 didn't notice some of the breaks: "Down, F4", "Down, Alt+Tab", "Down, repeated Ctrl+Return, Escape", "no list, Down, end, drop", "no list, Down, Alt+Tab" and "no list, Ctrl+Tab". "Down, Alt+Return" stays for the Alt.
   - No row noticed it when the delegate no longer ignored the repeats of a held key. Something else stops them too.
   - Found on the way: "road, Down, Ctrl+Return" and "road, Down, Alt+Return" can't fail if "for all" is lost, as the next type is the one that the other road has already. "road, Ctrl+Return" and the lines do.
