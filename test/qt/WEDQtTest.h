@@ -3580,6 +3580,7 @@ private Q_SLOTS:
 	}
 	#define CHOICES(doc)	do { WithChoices(doc); if (QTest::currentTestFailed()) return; } while (0)
 	void choices();
+	void roadsWithoutSidewalks();
 	void signModel_data(); void signModel();
 	void signEdits();
 	void signPicture();
