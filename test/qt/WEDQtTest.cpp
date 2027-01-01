@@ -246,7 +246,9 @@ static int			sFailed = 1;			// also if WED ends before the tests have run
 		CloseAll();
 #if HAS_GATEWAY
 		gPlatformModalHooks = &kHooks;
+		const int told = sAlerts.size();
 		WED_TellCutUploads();							// of a document that closed during one. Else CanQuit tells it, in some later test
+		for (int n = told; n < sAlerts.size(); ++n) qInfo("after the test: %s", qPrintable(sAlerts[n]));
 #endif
 		DeleteNewScenery();
 		GUI_SetPrefString("qt", "document_panels", "");
@@ -513,7 +515,7 @@ static bool	TakePart(bool run[2], QStringList args[2])
 {
 	static const QStringList run_alone = { "bigHierarchy", "bigSelection", "bigTreeDrag", "missingObjectsCostNothingToMeasure",
 		"manyMissingFilesAreAdded", "missingObjectIsLookedForOnce" };		// these two need inotify (FolderReads), and many displays at once can use up what the user may have
-	// Longest first, 111 to 18 seconds, as measured in 12 parts at once on Wayland. For new times: "-o times.xml,junitxml -o -,txt" as arguments of each part
+	// Longest first, 111 to 18 seconds, as measured in 12 parts at once on Wayland, before some of them were made faster. For new times: "-o times.xml,junitxml -o -,txt" as arguments of each part
 	static const QStringList longest = { "listEdits", "oldWindowPrefsStay", "dsfBadNumbers", "failedSave", "dsfTextWrongOrder", "setEdits", "renameAsks",
 		"openedWithoutLibrary", "damagedAgp", "everyStepOfSaving", "storedPlaceStays", "everyShortcutWithWrongSelection", "dragFromTheProperties", "backupStaysGood",
 		"numbersAsTyped", "panelsStayInTheSession", "damagedDSF", "revertDamagedFile", "propertyWrites", "everyShortcutWithEmptySelection",

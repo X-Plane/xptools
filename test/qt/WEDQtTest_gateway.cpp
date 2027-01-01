@@ -264,7 +264,7 @@ static WED_file_cache_request	TestRequest(const string& path)
 		{
 			const auto said = [&](const QString& what) { return (QString(c.name) + ": " + what).toUtf8(); };
 			QVERIFY2(c.took >= 0, said("never ends"));
-			const int error = c.put->get_error();
+			const int error = c.put->is_ok() ? CURLE_OK : c.put->get_error();
 			if (c.answer_after < 0)
 			{
 				QVERIFY2(!c.put->is_ok(), said("is taken for sent"));

@@ -4898,18 +4898,18 @@ struct Blinking : QProxyStyle {
 			{
 				const double wanted = StoredIn(doc.Find(names[n]), "line.width").asDouble();
 				p.table->setCurrentIndex(p.Find(names[n], "Width"));
+				const auto cell = [&] { return p.table->visualRect(p.table->currentIndex()); };
 				if (scrolled)
 				{
-					const auto cell = [&] { return p.table->visualRect(p.table->currentIndex()); };
 					const int below = p.table->visualRect(p.model->index(p.model->rowCount() - 1, 0)).bottom() - cell().bottom();
 					p.table->setMaximumHeight(p.table->height() - p.table->viewport()->height() + below);		// no more than the rows below it, in any window
 					QVERIFY(p.LayOut());
 					p.table->scrollToBottom();
-					QVERIFY(!p.table->viewport()->rect().intersects(cell()));
 				}
 				PANEL(p);											// each time, as the start window can become active late
 				p.table->setFocus();
 				QTRY_VERIFY(p.table->hasFocus());
+				if (scrolled) QVERIFY(!p.table->viewport()->rect().intersects(cell()));
 				QCOMPARE(NewSteps(doc, [&]
 				{
 					QVERIFY(WithMenu([&]

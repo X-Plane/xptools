@@ -3419,6 +3419,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 			Open(doc);
 			QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 			WaitUntilOpened(doc);
+			QTRY_VERIFY(!static_cast<QMainWindowLayout *>(ImplOf(doc.w)->layout())->restoredState);		// Qt can lay out the panels again until then
 		};
 		QVERIFY(QTest::qWaitForWindowExposed(doc.Window()));
 		if (stored) ImplOf(doc.w)->showMaximized();
