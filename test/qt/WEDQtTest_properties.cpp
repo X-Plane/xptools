@@ -1891,6 +1891,42 @@ struct Blinking : QProxyStyle {
 		QVERIFY(t.Lists([&] { t.Cell("Type"); }));
 	}
 
+	void RunningWEDTests::roadsWithoutSidewalks()							// the text says so, and the document has the number only
+	{
+		string roads = "A\n800\nROADS\n\nROAD_TYPE 7 10 20 0 1 1 1\n";
+		for (const auto& [number, name] : map<int, string> { { 3, "local/wet" }, { 5, "hwy_4/city/wet" }, { 8, "local/left_sidewalk" }, { 9, "wetland" } })
+			roads += "#VROAD " + name + "\nROAD_DRAPED 0 " + to_string(number) + " 0 0\nROAD_DRAPE_CHOICE 0 7\n";
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/roads.net roads.net\n" }, { "roads.net", roads.c_str() } }, "Resources/default scenery/TestDefault");
+		Doc doc;
+		CHOICES(doc);
+		auto road = dynamic_cast<WED_RoadEdge *>(doc.Find("Road"));
+		QVERIFY(road);
+		QCOMPARE(road->GetSubtype(), 3);
+		const WED_PropertyCell type = CellOf(road, "Type");
+		PropertyDict_t choices;
+		WED_PropertyChoices(road, type, choices);
+		map<int, string> names;
+		for (const auto& [number, choice] : choices) names[number] = choice.first;
+		const map<int, string> wanted = { { 3, "local <no sidewalk>" }, { 5, "hwy_4/city <no sidewalk>" }, { 8, "local/left_sidewalk" }, { 9, "wetland" } };
+		QVERIFY(names == wanted);
+		QCOMPARE(WED_PropertyText(road, type, false), wanted.at(3));
+
+		SelectThings(doc, { "Road" });
+		PropertyTable t(doc, QSize(400, 400));
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell("Type"); }));
+			t.Pick(t.Box()->findText("hwy_4/city <no sidewalk>"));
+			QVERIFY(t.IsClosed());
+		}), QStringList("Change Type"));
+		QCOMPARE(road->GetSubtype(), 5);
+		doc.w->HandleCommand(gui_Save);
+		const QByteArray saved = ReadAll(gPackageMgr->ComputePath(doc.name, "earth.wed.xml"));
+		QCOMPARE(saved.count("sub_type=\"5\""), 2);							// "Lane" has it from the start
+		QVERIFY(!saved.contains("sub_type=\"3\"") && !saved.contains("sidewalk"));
+	}
+
 	void RunningWEDTests::signModel_data()
 	{
 		QTest::addColumn<QString>("code");
