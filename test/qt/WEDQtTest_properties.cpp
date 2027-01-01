@@ -1891,6 +1891,42 @@ struct Blinking : QProxyStyle {
 		QVERIFY(t.Lists([&] { t.Cell("Type"); }));
 	}
 
+	void RunningWEDTests::roadsWithoutSidewalks()							// the text says so, and the document has the number only
+	{
+		string roads = "A\n800\nROADS\n\nROAD_TYPE 7 10 20 0 1 1 1\n";
+		for (const auto& [number, name] : map<int, string> { { 3, "local/wet" }, { 5, "hwy_4/city/wet" }, { 8, "local/left_sidewalk" }, { 9, "wetland" } })
+			roads += "#VROAD " + name + "\nROAD_DRAPED 0 " + to_string(number) + " 0 0\nROAD_DRAPE_CHOICE 0 7\n";
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\n\nEXPORT lib/test/roads.net roads.net\n" }, { "roads.net", roads.c_str() } }, "Resources/default scenery/TestDefault");
+		Doc doc;
+		CHOICES(doc);
+		auto road = dynamic_cast<WED_RoadEdge *>(doc.Find("Road"));
+		QVERIFY(road);
+		QCOMPARE(road->GetSubtype(), 3);
+		const WED_PropertyCell type = CellOf(road, "Type");
+		PropertyDict_t choices;
+		WED_PropertyChoices(road, type, choices);
+		map<int, string> names;
+		for (const auto& [number, choice] : choices) names[number] = choice.first;
+		const map<int, string> wanted = { { 3, "local <no sidewalk>" }, { 5, "hwy_4/city <no sidewalk>" }, { 8, "local/left_sidewalk" }, { 9, "wetland" } };
+		QVERIFY(names == wanted);
+		QCOMPARE(WED_PropertyText(road, type, false), wanted.at(3));
+
+		SelectThings(doc, { "Road" });
+		PropertyTable t(doc, QSize(400, 400));
+		SHOW(t);
+		QCOMPARE(NewSteps(doc, [&]
+		{
+			QVERIFY(t.Lists([&] { t.Cell("Type"); }));
+			t.Pick(t.Box()->findText("hwy_4/city <no sidewalk>"));
+			QVERIFY(t.IsClosed());
+		}), QStringList("Change Type"));
+		QCOMPARE(road->GetSubtype(), 5);
+		doc.w->HandleCommand(gui_Save);
+		const QByteArray saved = ReadAll(gPackageMgr->ComputePath(doc.name, "earth.wed.xml"));
+		QCOMPARE(saved.count("sub_type=\"5\""), 2);							// "Lane" has it from the start
+		QVERIFY(!saved.contains("sub_type=\"3\"") && !saved.contains("sidewalk"));
+	}
+
 	void RunningWEDTests::signModel_data()
 	{
 		QTest::addColumn<QString>("code");
@@ -2457,10 +2493,11 @@ struct Blinking : QProxyStyle {
 		QTest::addColumn<QString>("changes");					// "", "one" or "all"
 		const std::pair<const char *, const char *> ends[] = { { "Return", "one" }, { "Enter", "one" }, { "Escape", "" }, { "Tab", "one" }, { "Shift+Tab", "one" }, { "outside", "one" }, { "F4", "one" }, { "end, save", "one" },
 			{ "end, drop", "" }, { "Ctrl+Return", "all" }, { "Alt+Return", "all" }, { "Ctrl+Alt+Return", "one" }, { "Ctrl+Tab", "all" }, { "Alt+Tab", "one" } };
+		const QStringList back = { "Return", "Escape", "Tab", "outside", "Ctrl+Return", "Alt+Return", "Ctrl+Tab" };		// one for each way to FOR_ALL. An end never asks whether the sign is changed.
 		for (auto& [by, changes] : ends)
 		{
 			QTest::addRow("%s", by) << by << true << changes;
-			QTest::addRow("%s, and back", by) << by << false << (QString(changes) == "all" && QString(by).endsWith("Return") ? "all" : "");
+			if (back.contains(by)) QTest::addRow("%s, and back", by) << by << false << (QString(changes) == "all" && QString(by).endsWith("Return") ? "all" : "");
 		}
 	}
 	void RunningWEDTests::signEnds()											// how the edit of a sign ends, and who gets it. The code is one that to_code writes in another way.
@@ -2818,8 +2855,12 @@ struct Blinking : QProxyStyle {
 			{ "Down, Ctrl+Space, Escape", "" }, { "Down, Alt+Space, Escape", "" }, { "Down, repeated Ctrl+Return, Escape", "" },
 			{ "no list, Alt+Up, end, save", "one" }, { "no list, Ctrl+Down, end, save", "" }, { "no list, Ctrl+Space, end, save", "" },
 			{ "keyboard goes", "" }, { "Down, keyboard goes", "" } };
+		// No code for the end of an edit asks for the kind, only what reads and writes the value does. So for a road and a line one row for each way through that code.
+		const QStringList others = { "Down, Return", "Down, Ctrl+Return", "Down, Alt+Return", "Ctrl+Return", "mouse", "Down, Escape", "Down, F4", "Down, Alt+Tab", "Down, repeated Ctrl+Return, Escape",
+			"no list, Down, end, save", "no list, Down, end, drop", "no list, Down, Alt+Tab", "no list, Ctrl+Tab", "no list, Ctrl+Return", "no list, no choice, Ctrl+Return" };
 		for (auto& [kind, what] : kinds)
-			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes << "";
+			for (auto& [by, changes] : ends)
+				if (!strcmp(kind, "choice") || others.contains(by)) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes << "";
 		const std::pair<const char *, const char *> keys[] = {
 			{ "Return", "" }, { "Escape", "" }, { "Down, Return", "one" }, { "Down, Ctrl+Return", "all" }, { "F4", "" }, { "Down, F4", "" }, { "Alt+Down", "" }, { "Down, Alt+Down", "" },
 			{ "Alt+Tab", "" }, { "Down, Alt+Tab", "" }, { "Down, Alt+Shift+Tab", "" }, { "Down, held Alt+Tab", "" }, { "no list, Down, list, Alt+Tab", "one" }, { "no list, Down, list, F4", "one" } };
@@ -3063,8 +3104,11 @@ struct Blinking : QProxyStyle {
 			{ "several", { "Exclusions", "Zone" } } };
 		struct { const char * name; Qt::Key key; int with; const char * typed; } keys[] = { { "Return", Qt::Key_Return, Qt::NoModifier, "\r" }, { "Enter", Qt::Key_Enter, Qt::KeypadModifier, "\r" },
 			{ "Space", Qt::Key_Space, Qt::NoModifier, " " }, { "F4", Qt::Key_F4, Qt::NoModifier, "" }, { "Alt+Down", Qt::Key_Down, Qt::AltModifier, "" } };
+		// Enter, F4 and Alt+Down go the same way as Return in WED_PropertyView, whatever list it is. Space goes another one in Qt.
+		const QStringList others = { "Return", "Space" };
 		for (auto& [kind, what] : kinds)
-			for (auto& k : keys) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
+			for (auto& k : keys)
+				if ((strcmp(kind, "road") && strcmp(kind, "line")) || others.contains(k.name)) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
 	}
 	void RunningWEDTests::keysOpenLists()									// on a closed cell, as with a QComboBox
 	{
@@ -3311,8 +3355,8 @@ struct Blinking : QProxyStyle {
 			{ "tick, Ctrl+Alt+Tab", "one" }, { "tick, held Ctrl+Return", "all" }, { "tick, held Return", "one" }, { "tick, held Ctrl+Tab", "all" }, { "tick, Ctrl+Return, then Return", "all" },
 			{ "tick, Return, then Ctrl+Return", "one" }, { "tick with Ctrl, Return", "one" }, { "tick twice, Return", "" }, { "tick twice, outside", "" }, { "tick twice, Ctrl+Tab", "" } };
 		for (auto& [by, changes] : ends) QTest::addRow("zone, %s", by) << "Exclusions" << QStringList({ "Zone", "Other zone" }) << "Forests" << by << changes;
-		for (auto& [by, changes] : ends)						// stored in another way
-			if (QString(by).endsWith("Return") && !QString(by).contains(", then")) QTest::addRow("ramp, %s", by) << "Equipment Type" << QStringList({ "Ramp", "Other ramp" }) << "Jets" << by << changes;
+		for (auto& [by, changes] : ends)						// stored in another way, which the end of an edit doesn't know
+			if (QStringList({ "Return", "Ctrl+Return", "tick, Return", "tick, Ctrl+Return" }).contains(by)) QTest::addRow("ramp, %s", by) << "Equipment Type" << QStringList({ "Ramp", "Other ramp" }) << "Jets" << by << changes;
 	}
 	void RunningWEDTests::setEdits()											// how the edit of several choices ends, and who gets them
 	{

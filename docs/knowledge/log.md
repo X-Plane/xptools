@@ -476,3 +476,4 @@
 2026-12-31 | update | A crash of `WEDQtTest` on the Mac prints its own stack, as macOS does not write a report for every one → qt-tests.md
 2027-01-01 | update | The properties go through the document once after a command, not twice; `WED_PropertyModel::Fill` says whether it changed something → wed-ui-panes.md
 2027-01-01 | update | The tests of `WEDQtTest` don't depend on their order any more, and eight of them wait for what happens instead of for a time, 70 s less on Wayland and 72 on X11 → qt-tests.md, `docs/superpowers/qt-widgets/test-costs.md`
+2027-01-01 | update | `WEDQtTest`: 96 rows of `listEdits`, `keysOpenLists`, `setEdits` and `signEnds` are gone, after the code was broken on purpose to see that others notice → `docs/superpowers/qt-widgets/test-costs.md`, B2

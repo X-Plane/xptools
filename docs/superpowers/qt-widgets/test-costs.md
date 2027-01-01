@@ -153,6 +153,11 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - What covers the rest: the row "choice, ..." of the same name.
 - Risk: low to medium. If someone later gives lines a box of their own, their other ends are untested.
 - Another way keeps all rows: one document for many of them. 216 ms of the 384 ms of a row on Wayland, and 118 of 295 on X11, are gone before the edit begins. At most 40 / 21 s, but then each row depends on what the one before has left.
+- **Done (2027-01-01), 74 rows, not 88.** Seconds: Wayland 76.2 before, 45.8 after; X11 63.0 before, 38.0 after.
+  - The code was broken in 15 ways, one at a time, on X11. 11 of them were noticed by rows that go, and each of these also by a row that stays: the "choice" of the same name. Some ran with the rows of only one of the two other kinds.
+  - For a road and a line 7 more rows stay than planned, as the 8 didn't notice some of the breaks: "Down, F4", "Down, Alt+Tab", "Down, repeated Ctrl+Return, Escape", "no list, Down, end, drop", "no list, Down, Alt+Tab" and "no list, Ctrl+Tab". "Down, Alt+Return" stays for the Alt.
+  - No row noticed it when the delegate no longer ignored the repeats of a held key. Something else stops them too.
+  - Found on the way: "road, Down, Ctrl+Return" and "road, Down, Alt+Return" can't fail if "for all" is lost, as the next type is the one that the other road has already. "road, Ctrl+Return" and the lines do.
 
 **7. `oldWindowPrefsStay`, the second half of 16 of its 21 rows: 21 / 20, tried, on top of candidate 1**
 - The first half opens a file with the panel at the left, right, bottom, closed or floating, and checks what is saved at once and a moment later. That stays for all rows.
@@ -169,21 +174,25 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - Five keys for four kinds of lists. `WED_PropertyView::keyPressEvent` asks only `HasList`, one line for all kinds.
 - Goes: "road" and "line" with Enter, Space, F4 and Alt+Down. What covers them: "choice" with the same keys. "road, Return" and "line, Return" stay, and all of "several", which has another editor.
 - Risk: low.
+- **Done (2027-01-01), 6 rows, not 8.** Seconds: Wayland 18.3 before, 13.0 after; X11 16.1 before, 11.2 after. "road, Space" and "line, Space" stay: Space doesn't come through `keyPressEvent`, and the break for it was never reached. For the others 7 breaks, each noticed by a row that stays.
 
 **10. `setEdits`, 9 of its 13 "ramp" rows: 4.1 / 3.3**
 - "Stored in another way" matters where the value is read and written, not where the edit ends.
 - Stays: "ramp" with "Return", "Ctrl+Return", "tick, Return" and "tick, Ctrl+Return". What covers the rest: the row "zone, ..." of the same name.
 - Risk: low.
+- **Done (2027-01-01), 9 rows.** Seconds: Wayland 38.7 before, 34.5 after; X11 33.4 before, 29.7 after. 7 breaks were noticed by a "ramp" row that goes, and each of them by the "zone" row of the same name.
 
 **11. `signEnds`, 9 of its 14 "and back" rows: 3.4 / 2.6**
 - The popup is a `WED_PopupEditor`, the same as for several choices. "And back" only asks whether an unchanged sign is saved.
 - Stays: "and back" for "Return", "Escape", "outside", "Ctrl+Return" and "Ctrl+Tab". What covers the rest: the same ends with a changed sign in `signEnds`, and `setEdits` "zone, <end>" without a tick.
 - Risk: low to medium: `IsUntouched` has a line of its own for signs.
+- **Done (2027-01-01), 7 rows, not 9.** Seconds: Wayland 11.5 before, 8.7 after; X11 9.6 before, 7.3 after. "Alt+Return, and back" stays: nothing else of a sign notices it if Alt doesn't copy an untouched one. "Tab, and back" stays too. 3 breaks were noticed by a row that goes, and each of them by one that stays.
 
 **12. `rightPanels`, the loop over the panels in 4 of its 6 rows: about 3 / 3, not tried**
 - Closed, floating and moved, each followed by Restore Frames, for four panels. At least 0.8 s for each row are fixed waits.
 - What covers it: the same loop in "wide in the file" and "small". The other rows still check the layout at the opening.
 - Risk: medium, the least certain of this list: the height of the properties comes from the file, and "low properties" has another one.
+- **Overtaken:** the test has 3 rows now, and "wide in the file" and "small" are gone since ef4ec0d4e. So nothing covers the loop any more, and it stays.
 
 **13. `hiddenPropertiesWait`, 20 selections for 100: 2.6 / 2.6, tried** (done in another way, with all 100)
 - It selects something 100 times with the panel closed, and 100 times with it covered, and wants no refill. What covers it: the first 20 of each.
