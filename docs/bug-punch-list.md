@@ -526,6 +526,10 @@ From source, 2026-12-29: `replace_all_obj_in_agp` (`src/WEDWindows/WED_GroupComm
 doesn't say so. Missing objects are handled since 2026-12-29 (decision 220).
 `wed_break_apart_special_agps` there is only called in an `#if 0`. Whoever turns that on: it needs the condition of decision 221 too (`agp->missing.empty()`), else it loses objects.
 
+### An `.agp` without objects has a height of -999 m
+From source, 2027-01-01: `setup_tile` (`src/WEDCore/WED_ResourceMgr.cpp`) starts the box at 999 and -999, and only objects change the height. So a tile with only a picture or facades counts as 2 km large in the library
+preview, which then shows it tiny, with "max h=-999.0m", and as visible from 1 km away on the map. Likely fix direction: start the height at 0, as the tile lies on the ground.
+
 ### All but the last tile of an `.agp` are moved and turned twice
 From source, 2026-12-25: `WED_ResourceMgr::GetAGP` calls `setup_tile` for a finished tile when the next `TILE` begins, and at the end for all tiles again. So the anchor is subtracted twice and `ROTATION`
 applied twice for each but the last one. The map and "Break Apart" use the first tile. Most of X-Plane's `.agp` files have only one. A fix changes what users see, so compare with X-Plane first.

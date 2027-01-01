@@ -89,8 +89,11 @@ const float *	ObjPointPool::get(int index) const
 
 void ObjPointPool::get_minmax(float minCoords[3], float maxCoords[3]) const
 {
-	if (mData.empty()) return;
-	if (mDepth < 3) return;
+	if (mData.empty() || mDepth < 3)				// an object can have only lights
+	{
+		for (int n = 0; n < 3; ++n) minCoords[n] = maxCoords[n] = 0;
+		return;
+	}
 
 	minCoords[0] = maxCoords[0] = mData[0];
 	minCoords[1] = maxCoords[1] = mData[1];

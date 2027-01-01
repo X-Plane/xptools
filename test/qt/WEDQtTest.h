@@ -2840,6 +2840,7 @@ private Q_SLOTS:
 	void fileIsFinishedWhileItIsRead();
 	void fileOpensOnlyWhileItIsRead();
 	void agpWithMissingObject_data(); void agpWithMissingObject();
+	void objectWithoutTriangles();
 	void sizeOfObjectThatComesLater_data(); void sizeOfObjectThatComesLater();
 	static WED_ObjPlacement *	AddObject(const Doc& doc, const char * resource);		// the last one in the world
 	static WED_ObjPlacement *	LastObject(const Doc& doc);
