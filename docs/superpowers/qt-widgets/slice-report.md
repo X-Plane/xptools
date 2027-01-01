@@ -607,7 +607,9 @@ each mode of the map; the 3D preview window; lists, sets, the sign editor, tool 
 - **Code:** what only the old controls needed is gone from `GUI_Pane`, `GUI_Window` and `XWin`, and so are the files that nothing used. What had no user before the port either is listed in the [punch list](../../bug-punch-list.md#files-without-a-user-to-be-decided-cleanup) (420 to 422, 500, 501).
 - **Damaged `.agp` files** don't crash WED. All 646 `.agp`, `.ags` and `.agb` files of X-Plane load as in the old program, except that the log now names the right file when one is missing.
 - **Documents:** the article on the GUI is three now (502), a script checks the links, and the user manual has text and pictures of the new window.
-- **Tests:** `WEDQtTest.cpp` is split by area (463). What the tests cost is in [test-costs.md](test-costs.md); shorter waits save about 70 s on each of Wayland and X11, and 96 rows are gone (merged with 0fea1e5e4).
+- **Tests:** `WEDQtTest.cpp` is split by area (463). What the tests cost is in [test-costs.md](test-costs.md); shorter waits save about 70 s on each of Wayland and X11, and 96 rows are gone (merged with 0fea1e5e4). Nothing that they covered was lost: 61.4 % of the lines and 49.0 % of the branches of `src/`, against 61.3 and 48.8 before.
+- **Documents and exports:** no difference to the WED from before the port, with the panels in their places and with all closed (`test_parity.py`, 50 steps).
+- **ObjView and XGrinder** open and draw on Linux and the Mac; on the Mac XGrinder also converted a picture. On Windows both were tried by hand before this plan, and have only been built since.
 - **Review of the whole branch,** in three parts: "ready with fixes", nothing critical. The repairs were reviewed again. The important one in the code: a value of a wrong type in an argument ended WED's MCP server, and WED with it (461).
 - **Found by the tests after that:** panels were stored as the user's without a change by him (475, 495), and a drag right after a document has opened could crash on the Mac, through a fault of Qt (476).
 
@@ -615,10 +617,10 @@ each mode of the map; the 3D preview window; lists, sets, the sign editor, tool 
 
 | System | `XWinQtTest` and `WEDQtTest` |
 |---|---|
-| Linux, Wayland and X11 | RESULT-LINUX |
+| Linux, Wayland and X11 | No failure: 1291 and 4948 passed in both together |
 | Windows | RESULT-WINDOWS |
 | Mac | RESULT-MAC |
-| Linux, with AddressSanitizer and UndefinedBehaviorSanitizer | RESULT-ASAN |
+| Linux, with AddressSanitizer and UndefinedBehaviorSanitizer | No failure, and one report, in old code: "Upgrade Jetways" didn't say at which doors a jetway docks. Repaired, and the test has no report since |
 
 **Weight,** against 23aa302cd: that one has Qt windows already, but WED's own panels and controls. The program from before all of Qt wasn't measured. Los Angeles from the Gateway, 72251 objects, Linux, Wayland, the map equally wide in both, medians of five:
 

@@ -5398,6 +5398,7 @@ int WED_DoConvertToJW(WED_Airport* apt, int statistics[4])
 				Jetway_t jw_info;
 				jw_info.size_code = tun_len < 20.0 ? 1 : 2;
 				jw_info.style_code = 1;
+				jw_info.docking_type = Jetway_t::door1_only;
 				jw_info.location = tun_pos;
 				jw_info.parked_tunnel_length = tun_len;
 				jw_info.parked_tunnel_heading = tun_hdg - 21.0;           // exact tunnel heading plus pulled back a bit to ensure cabin clearance
