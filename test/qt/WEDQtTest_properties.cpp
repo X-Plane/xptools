@@ -2854,8 +2854,12 @@ struct Blinking : QProxyStyle {
 			{ "Down, Ctrl+Space, Escape", "" }, { "Down, Alt+Space, Escape", "" }, { "Down, repeated Ctrl+Return, Escape", "" },
 			{ "no list, Alt+Up, end, save", "one" }, { "no list, Ctrl+Down, end, save", "" }, { "no list, Ctrl+Space, end, save", "" },
 			{ "keyboard goes", "" }, { "Down, keyboard goes", "" } };
+		// No code for the end of an edit asks for the kind, only what reads and writes the value does. So for a road and a line one row for each way through that code.
+		const QStringList others = { "Down, Return", "Down, Ctrl+Return", "Down, Alt+Return", "Ctrl+Return", "mouse", "Down, Escape", "Down, F4", "Down, Alt+Tab", "Down, repeated Ctrl+Return, Escape",
+			"no list, Down, end, save", "no list, Down, end, drop", "no list, Down, Alt+Tab", "no list, Ctrl+Tab", "no list, Ctrl+Return", "no list, no choice, Ctrl+Return" };
 		for (auto& [kind, what] : kinds)
-			for (auto& [by, changes] : ends) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes << "";
+			for (auto& [by, changes] : ends)
+				if (!strcmp(kind, "choice") || others.contains(by)) QTest::addRow("%s, %s", kind, by) << what.first << what.second << by << changes << "";
 		const std::pair<const char *, const char *> keys[] = {
 			{ "Return", "" }, { "Escape", "" }, { "Down, Return", "one" }, { "Down, Ctrl+Return", "all" }, { "F4", "" }, { "Down, F4", "" }, { "Alt+Down", "" }, { "Down, Alt+Down", "" },
 			{ "Alt+Tab", "" }, { "Down, Alt+Tab", "" }, { "Down, Alt+Shift+Tab", "" }, { "Down, held Alt+Tab", "" }, { "no list, Down, list, Alt+Tab", "one" }, { "no list, Down, list, F4", "one" } };

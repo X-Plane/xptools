@@ -120,6 +120,11 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - What covers the rest: the row "choice, ..." of the same name.
 - Risk: low to medium. If someone later gives lines a box of their own, their other ends are untested.
 - Another way keeps all rows: one document for many of them. 216 ms of the 384 ms of a row on Wayland, and 118 of 295 on X11, are gone before the edit begins. At most 40 / 21 s, but then each row depends on what the one before has left.
+- **Done (2027-01-01), 74 rows, not 88.** Seconds: Wayland 76.2 before, 45.8 after; X11 63.0 before, 38.0 after.
+  - The code was broken in 15 ways, one at a time, on X11. 11 of them were noticed by rows that go, and each of these also by a row that stays: the "choice" of the same name. Some ran with the rows of only one of the two other kinds.
+  - For a road and a line 7 more rows stay than planned, as the 8 didn't notice some of the breaks: "Down, F4", "Down, Alt+Tab", "Down, repeated Ctrl+Return, Escape", "no list, Down, end, drop", "no list, Down, Alt+Tab" and "no list, Ctrl+Tab". "Down, Alt+Return" stays for the Alt.
+  - No row noticed it when the delegate no longer ignored the repeats of a held key. Something else stops them too.
+  - Found on the way: "road, Down, Ctrl+Return" and "road, Down, Alt+Return" can't fail if "for all" is lost, as the next type is the one that the other road has already. "road, Ctrl+Return" and the lines do.
 
 **7. `oldWindowPrefsStay`, the second half of 16 of its 21 rows: 21 / 20, tried, on top of candidate 1**
 - The first half opens a file with the panel at the left, right, bottom, closed or floating, and checks what is saved at once and a moment later. That stays for all rows.
