@@ -728,14 +728,4 @@ int		KeyPanel(uint32_t key, int vk, int flags);
 - [ ] **Step 7: Report.** Mark part 8 as done in `slice-report.md`, with results, times, all of "What users notice", and the danger from Design 8 in its own paragraph. Its points for part 8 are done, and in "custom pieces" the part with `hierarchySplitterStays` and one of two splitters. New for part 9: the hierarchy moves to the right, together with the properties as a panel, and `layout_version` goes up again; pictures and editor for signs in the tree. New for part 11: the manual's chapter on the hierarchy pane, search with points, and its pictures. Put the list below in.
 - [ ] **Step 8: Commit** `Docs: part 8, the hierarchy panel`.
 
-**To check on Windows and on a Mac (goes into the report):**
-
-1. All test programs and MCP scripts, as for the first slice. `treeDrops` works with fractions of a row, so other row heights should not matter.
-2. Drag and drop with a real mouse: between rows, into a folder, scrolling at the edge, Escape, from one document's tree to another's. On a Mac also that nothing disappears after the drop.
-3. Mac: Return starts a rename (Qt's default there), and Command+Delete and Delete. Option and Command with a click on a lock.
-4. Mac: with a name being edited, click a strip button, the library's tab and a menu; and quit from the Dock, with a document that has no other changes. The name must not be lost.
-5. Icons in a selected row, light and dark. Windows 11's style colours the row in its own way.
-6. The right mouse button in the tree, on the Mac also Ctrl+click. That must not select and then also toggle.
-7. A screen reader: names are read. Lock and eye have only a tool tip.
-8. The tabs of library and hierarchy in each system's look, and the panel on a second screen with another scale: the icons stay sharp.
-9. Logout on Windows with a typed name.
+**To check by hand:** the one list for all parts is [in the report](../qt-widgets/slice-report.md#to-check-by-hand).

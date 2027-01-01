@@ -19,8 +19,8 @@ Dark: ![dark](slice-dark.png)
 The pictures are from the first slice. They show the preview in an empty column of 200 pixels between the library and the map tools. Since part 7 it is
 under the library, in a panel of its own.
 
-**Parts 7, 5, 6, 8, 9 and 10 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done),
-[part 6](#part-6-dialogs-with-tables-and-forms-done), [part 8](#part-8-the-hierarchy-done), [part 9](#part-9-the-properties-done), [part 10](#part-10-the-map-frame-done). What is before these sections describes the first slice, except where it names part 7.
+**Parts 7, 5, 6, 8, 9, 10 and 11 are done too;** their results are below: [part 7](#part-7-the-library-preview-done), [part 5](#part-5-start-window-about-and-preferences-done),
+[part 6](#part-6-dialogs-with-tables-and-forms-done), [part 8](#part-8-the-hierarchy-done), [part 9](#part-9-the-properties-done), [part 10](#part-10-the-map-frame-done), [part 11](#part-11-cleanup-done). What is before these sections describes the first slice, except where it names part 7.
 
 ## Results
 
@@ -115,34 +115,16 @@ Most important first. Each has its way back in `decisions.md`.
 - Letters search the list. A double click opens a folder. Left goes to the parent, Right to the first child.
 - The search field has a clear button and Qt's own undo. The chosen library is kept by name (12).
 - Scrolling goes by rows on Linux and Windows, by pixels on the Mac (Qt's default).
-- The user manual (`src/WEDDocs/index.markdown`) still describes the old library pane. That is part 11. The start window and Preferences are up to date, but not their pictures.
+- The user manual (`src/WEDDocs/index.markdown`) describes the new window since part 11.
 
 ## Not checked
 
-- **Windows and macOS: not tried by hand in this work.** CI builds WED on both and runs both test programs there. On the Mac `WEDQtTest` ran for the first time in run 17:
-  692 passed, 14 failures, 51 skipped. Its screen is small (1024 x 684), and no test there can drag in the tree.
-- **The MCP phases and the comparison with the old program run in no CI,** only by hand on Linux.
-- The real desktop. The virtual display runs the same KWin; GNOME, other window managers and several screens were not tried.
-- Input methods other than IBus with Korean, and any on X11.
+- **By hand on Windows:** nothing after the first half of part 9, so neither the finished properties nor the map's frame. Before that, panels, hierarchy, lists, closing and maximized windows were tried on a real Windows 11, with input injected by the system, on one screen at 100 %. On the Mac panels, lists, the hierarchy and the map's frame were tried with a real pointer.
+- **The MCP phases and the comparison with the old program run in no CI.** The phases ran by hand on Linux and on a Mac; for Windows there is no record. The comparison ran only on Linux, last in part 10.
+- A whole real desktop since part 1. The virtual display runs the same KWin. Several screens, and input methods other than IBus with Korean, were not tried.
 - Real X11 without Xwayland.
 
-### Steps for a person on Windows and on a Mac
-
-First build all and run `XWinQtTest`, `WEDQtTest`, `test/mcp/test_phase1.py` to `3`, and `test_parity.py` against its own older run. The parity test needs a screen with room for a window of 1750 points. `panelTakesRoomFromContent` depends on the width of the style's separator, and `test_library_panel` in
-phase 2 on offsets of the Linux style. Then, with a scratch prefs file and X-Plane folder:
-
-1. Open a new package. The property panes should have about a third of the window, and the library 300 pixels.
-2. Look at the turned button in the strip, at left and right, pressed and not; at the triangles; at the selection below the indent (Windows 11 rounds it).
-3. Drag the panel by its title: out, back, to the right, to the bottom. On the Mac the first drag may only float it. While it moves, press Ctrl/Cmd+Z: commands do work then.
-4. Float it, close the document, open it again. The panel must be in front of the window. Repeat with it closed.
-5. Click a name in the hierarchy, type, and click in the search field, on the panel's title, on the strip button. Each time the name must be saved.
-6. In the search field: type, Ctrl/Cmd+Z, X, C, V, A, also from the Edit menu. On the Mac the menu bar gets these first, and by Qt's source asks the field; they must still act on the text.
-   On Windows also Ctrl+Y and Alt+Backspace.
-7. With the focus in the list: Ctrl/Cmd+Z undoes in the scenery; Delete, Backspace and Esc do nothing there.
-8. Open the box with the libraries and press Cmd+W on the Mac. Nothing may happen to the document while the box is open.
-9. Change the system between light and dark while WED runs.
-10. Two screens with different scale: move the window, and the floating panel, from one to the other.
-11. An input method in the search field, docked and floating. On the Mac also a long press for accents.
+What a person should try is in one list, [To check by hand](#to-check-by-hand).
 
 ## The main plan no longer matches the code
 
@@ -215,20 +197,6 @@ window of 700 x 400; minimising. Four faults were found and fixed:
 **After the final review:** the preview follows a change of the library while its item stays selected (more or fewer variants, new pictures in a folder, an item that is gone), and "VAR" and the
 mark for regions in the list have the color of the text, so they can be read in light mode too.
 
-**To check on Windows and on a Mac:**
-
-1. All test programs and MCP scripts, as in the list for the first slice. Heights of titles and strips differ, so `previewPanel` and `test_library_panel` may need other tolerances.
-2. The preview shows a picture, and its edges are smooth. On a Retina Mac this is new: the old code switched smoothing off there.
-3. Move the floating preview to a screen with another scale. The picture must stay sharp and fill the panel; the map must not change.
-4. Float, dock, hide and show it with an object in it: never black or empty.
-5. Right drag on a facade with a mouse, and on a Mac with a two-finger press and with Ctrl and a drag.
-6. The variant button and the text in light and dark, also with the change while WED runs.
-7. On a Mac: while a name is being edited, click the variant button. Buttons take no focus there, so the edit may stay open; the name must not be lost.
-8. Windows with an old graphics driver, or a virtual machine: a picture without smooth edges is fine, none is not.
-9. Float the preview with nothing selected. Its strip button must hide it, and show it again. By Qt's source this would fail without the exception for floating panels, and Linux can't show it.
-10. On a Mac, zoom with the trackpad, in the map and in the preview. Both use `XQt_WheelDelta`, so the preview should be as fast as the map. A wheel that is turned slowly must zoom one step per notch.
-11. "VAR" in the library list, light and dark, in a selected row and in others. The styles of Windows and the Mac color a selected row in their own way.
-
 ### Part 5: start window, About and Preferences (done)
 
 | Light | Dark |
@@ -278,26 +246,7 @@ between light and dark (57), and a name could end with a dot or space (56, known
 - At a font size of 18 the tabs of the properties overlap until the package is opened again.
 - A package that gets its `earth.wed.xml` only now asks to be saved, also without a change.
 
-**The pictures in the user manual** show the old windows: figure 1 (`New_20/Uninitialized.png`), 2 (`New_20/LibraryChooser.png`), 7 (`New_20/PreferencesWindow.jpg`) and 8 (`intro/new-package.jpg`).
-
-**To check on Windows and on a Mac:**
-
-1. All test programs and MCP scripts. `WED.rc` has lost some lines: WED must link on Windows, and the logo must appear in the start window and in About.
-2. Mac: Return on a package renames, Cmd+O opens, also with the start window as the only one. A rename that only changes upper and lower case works, on Windows too.
-3. Mac: About and Preferences in the app menu, from the start window, from a document and with the other dialog open. Quit from the app menu and from the Dock with a dialog active.
-4. Mac: with the cursor in the tile URL, Cmd+X, C, V, A and Z change the text. `Edit > Cut` from the menu with the mouse is grey and leaves the document alone.
-5. Mac: select text in About and press Cmd+C. By Qt's source this needs the special label (57).
-6. Mac: the menu bar with the start window active has all menus.
-7. Windows: Alt and arrow keys in the start window's menu; Alt+F4 in both dialogs closes only the dialog.
-8. Windows: a double-click always opens the package under the mouse. The old window was reported to open another one now and then; that was never seen here.
-9. Light and dark, also with the change while WED runs; 150 % and 200 %; moving the start window to a screen with another scale. The logo may be softer above 100 %, as its picture is only 206 pixels high.
-10. The start-up messages appear, and the window doesn't jump.
-11. Windows: a rename that fails. Open a command prompt and `cd` into the package's folder, then rename the package in WED: one alert, the old name stays. (With Explorer or X-Plane it depends on what they have open.)
-12. A dialog stays in front of its window, and WED comes back to a window of its own after it closes.
-13. Windows: rename "Foo" to "Foo " (with a space) and to "Foo.": one alert each, the old name stays.
-14. Mac: pick a command from the menu bar while a name is being edited, for example New Scenery Package: the name is applied first. The menu bar may take the focus from the editor in its own way there.
-15. New Scenery Package with the mouse, then F2 (Mac: Return), without a click in the list: the name can be typed. On a Mac buttons take no focus, so it was never wrong there.
-16. Damage the `earth.wed.xml` of an open, changed package (delete the second half in a text editor) with a good `earth.wed.bak.xml` beside it. File > Revert, then Cancel: the document is as before.
+**The pictures in the user manual** were made again in part 11.
 
 ### Part 6: dialogs with tables and forms (done)
 
@@ -376,21 +325,6 @@ Tried, at 100 % dark on Wayland if nothing else is said:
 - WED doesn't react while it reads a large `apt.dat`, as before.
 
 **The pictures in the user manual** show none of these windows. The text is up to date.
-
-**To check on Windows and on a Mac:**
-
-1. All test programs and MCP scripts. `WED.rc` has two lines less: WED must link. The proxy variables must reach curl on Windows, or `nothingLeavesThisComputer` fails.
-2. `--cache` keeps the user's own cache untouched on both.
-3. Mac: the dialogs are windows, not sheets. The document's commands in the menu bar are grey while one of them or the validation list is active, Undo too; a click on the document brings them back. Cmd+C and Cmd+V work in the fields, Cmd+. and Esc cancel.
-4. Mac: Return on a row of a list presses the default button. Return that is held down in the upload doesn't also press "Export" in the question about warnings: that is the system's own window there (74).
-5. Mac: Cmd+Q during an upload to a local server: WED ends.
-6. Windows: Alt+F4 in each dialog closes only the dialog, and does nothing during an upload. With the validation list active, the menu of the document works.
-7. Windows: the upload's folder in the package has another name each time (new code, never run). It and the zip are gone after the upload, also after one that failed.
-8. Paths with letters outside ASCII: an import into a package with such a name.
-9. The validation list stays in front of its document's window and doesn't cover a file picker or alert.
-10. A comment in Japanese or with an emoji to a local server: the JSON has it as UTF-8.
-11. Light and dark, also with a change while WED runs; 150 % and 200 %.
-12. The clean-up of the cache with a link in it to a folder elsewhere, on Windows also a junction: nothing outside is deleted.
 
 ### Part 8: the hierarchy (done)
 
@@ -500,20 +434,6 @@ at the right side and back; Restore Frames; closing and opening the document wit
 
 A drag shows Qt's own picture, the marked rows, which can cover the line that shows where the drop goes (113). Dragging the 7790 objects of a group of KLAX begins as fast as one: 72 ms of processor time, 78 with our own picture before.
 
-**To check on Windows and on a Mac:**
-
-1. All test programs and MCP scripts, as for the first slice. `treeDrops` works with fractions of a row, so other row heights should not matter.
-2. **Before a release, one real drag in the tree on each:** between rows, into a folder, scrolling at the edge, Escape, from one document's tree to another's. On a Mac also that nothing disappears after the drop.
-3. Mac: Return starts a rename (Qt's default there), and Command+Delete and Delete. Option and Command with a click on a lock.
-4. Mac: with a name being edited, click a strip button, the library's tab and a menu; and quit from the Dock, with a document that has no other changes. The name must not be lost.
-5. Icons in a selected row, light and dark. Windows 11's style colours the row in its own way.
-6. The right mouse button in the tree, on the Mac also Ctrl+click. That must not select and then also toggle.
-7. A screen reader: names are read. Lock and eye have only a tool tip.
-8. The tabs of library and hierarchy in each system's look, and the panel on a second screen with another scale: the icons stay sharp.
-9. Logout on Windows with a typed name.
-10. Rename a runway that a route or a sign refers to, click on the map, answer the question, and move the mouse: nothing may be dragged. On Windows answer once with Return.
-11. Mac: the same with a second document open, or with the tree floating, and the click into the map of the *other* window. If the map drags, `XQt_IsReleaseLost` must also ask `[NSEvent pressedMouseButtons]` at the press.
-
 ### Part 9: the properties (done)
 
 | Light | Dark |
@@ -608,21 +528,6 @@ moderator mode, where a click in the tree changes map and tab together; the syst
 
 **For the maintainer to look at:** the height of the rows, one number in `WED_PropertyView::SetSizes`; and the room for the map on small screens, see above.
 
-**To check on Windows and on a Mac:**
-
-1. All MCP scripts, and the test programs where CI doesn't run them.
-2. Mac: the list of a choice opens with the click, in the native style, and Cmd+W does nothing while it is open. Return opens a cell there (Qt's default).
-3. Mac: Command and Option with Return, a check box and a choice apply to all. Option with a letter and arrows in the sign editor.
-4. The sign editor and the list of check boxes close with a click outside, also on another window and another program, and save once.
-5. A typed value, then the Dock's Quit, a logout, the close box.
-6. The tabs, with their scroll buttons, rows and check boxes in the styles of Windows 11 and the Mac, light and dark; the label column's width.
-7. The texture editor on a Retina screen and with an old graphics driver.
-8. Popups at the edge between two screens with different scale.
-9. The file dialog for a reference image, with a path that isn't ASCII, on Windows.
-10. A screen reader: property, object and value are read; pictures of signs have only a tool tip.
-11. Numpad arrows in the sign editor with Num Lock on and off.
-12. A runway renamed in the table by a click on the map or on a check box, with the question answered: nothing is dragged, and the box changes once.
-
 ### Part 10: the map frame (done)
 
 | Before | After, light |
@@ -695,25 +600,141 @@ each mode of the map; the 3D preview window; lists, sets, the sign editor, tool 
 - `Qt::ClickFocus` of the panels stays: without it a click on a panel's title enters no typed option (394).
 - `WED_LibraryPreview` never was an heir of the zoomer, so only three classes changed when it lost its scrollbars.
 
-**For part 11:** what has no user any more, or only tests.
-- `GUI_Pane` and `GUI_Window`: `PopupMenu`, `PopupMenuDynamic`, `TrapFocus`, `TrapNotify`, `IsDragClick`, `GetHelpTip`, `GetCursor` with `gui_Cursor_*`, `DragScroll` and all drag and drop of panes with its timer, `FindByPoint`, `FindByID`, `SetID`, `GetSticky`, `DrawWireFrame`, `IsEnabled`, `SetClearSpecs`. `IsEnabledNow` is used in `GUI_Pane` alone.
-- `XWin`: `TrackPopupCommands`, `TrackPopupModel`, `StartDrag`, `TrackDragClick`, `SetCursorShape`, once those of `GUI_Window` are gone.
-- `GUI_Commander`: `AcceptLoseFocus` and `AcceptFocusChain`, which nobody overrides with anything.
-- Others: `GUI_GetTextFromClipboard`, `GUI_SetTextToClipboard`, `GUI_DrawCentered` with `GUI_PositionRect`, `GUI_GetFontSize`, `GUI_Rescale_S`, `GUI_Rescale_T`, `UTF8_align`, `UTF8_prev`, `WED_MapZoomerNew::PixelToLLv`, and the include folder `src/GUI/mmenu` in `cmake/WED.cmake`, which doesn't exist.
-- The right half of `map_tools.png`, which only the old toolbar used, with `map_tools_blank.png` and `map_tools2_blank.png`.
-- `GUI_Pane` and `GUI_Window` themselves stay, for the map, the texture editor and the 3D preview (438).
+**For part 11** there was a list of what has no user any more. It is gone, but for `GetSticky`, `GUI_DrawCentered` with `GUI_PositionRect`, and `UTF8_align`, which still have one. `GUI_Pane` and `GUI_Window` stay (438, 500).
 
-**To check on Windows and on a Mac:** the list at the end of [the plan](../plans/2026-12-25-qt-part10-map-frame.md). The Mac's part of it was partly done by hand on 2026-12-31. Still open: a Mac with AMD graphics, where the map stayed blank without a scrollbar in 2019, an old graphics driver on Windows, two screens with different scale, and a screen reader.
+### Part 11: cleanup (done)
 
-### The other parts
+- **Code:** what only the old controls needed is gone from `GUI_Pane`, `GUI_Window` and `XWin`, and so are the files that nothing used. What had no user before the port either is listed in the [punch list](../../bug-punch-list.md#files-without-a-user-to-be-decided-cleanup) (420 to 422, 500, 501).
+- **Damaged `.agp` files** don't crash WED. All 646 `.agp`, `.ags` and `.agb` files of X-Plane load as in the old program, except that the log now names the right file when one is missing.
+- **Documents:** the article on the GUI is three now (502), a script checks the links, and the user manual has text and pictures of the new window.
+- **Tests:** `WEDQtTest.cpp` is split by area (463). What the tests cost is in [test-costs.md](test-costs.md); shorter waits save about 70 s on each of Wayland and X11, and 96 rows are gone (merged with 0fea1e5e4).
+- **Review of the whole branch,** in three parts: "ready with fixes", nothing critical. The repairs were reviewed again. The important one in the code: a value of a wrong type in an argument ended WED's MCP server, and WED with it (461).
+- **Found by the tests after that:** panels were stored as the user's without a change by him (475, 495), and a drag right after a document has opened could crash on the Mac, through a fault of Qt (476).
 
-- **11, cleanup:** also the user manual (its chapter "The Editing Tabs" with its pictures, and that Ctrl or Alt gives a value to all selected objects, which it never said; its chapter on the hierarchy pane with figure 5, "click twice" to rename, what is "beneath" the hierarchy, the search with points, and all pictures of the window), and a split of `gui-framework.md`, which has more than 700 lines.
+**Results** of the last run:
 
-Tasks of their own, outside the parts:
-- **A click is slow in large documents,** because the map walks all objects three times for each redraw; that is 95 % of its time ([punch list](../../bug-punch-list.md)).
-- **The property inspector:** a form for the whole selection instead of a column for each object. `WED_PropertyEdit` and `MakeEditor` know no table, so it can use both.
-- **The pictures of a folder in the preview,** after part 10: the grid, the test which one was clicked, and the names that are cut could all be a `QListView` in icon mode, with thumbnails.
-- **`GetAGP` on damaged files** can crash WED when a document is opened. It is in the [punch list](../../bug-punch-list.md).
+| System | `XWinQtTest` and `WEDQtTest` |
+|---|---|
+| Linux, Wayland and X11 | RESULT-LINUX |
+| Windows | RESULT-WINDOWS |
+| Mac | RESULT-MAC |
+| Linux, with AddressSanitizer and UndefinedBehaviorSanitizer | RESULT-ASAN |
+
+**Weight,** against 23aa302cd: that one has Qt windows already, but WED's own panels and controls. The program from before all of Qt wasn't measured. Los Angeles from the Gateway, 72251 objects, Linux, Wayland, the map equally wide in both, medians of five:
+
+| | Old | New |
+|---|---|---|
+| Size of the program | 74.0 MB | 77.7 MB |
+| Start | 0.29 s | 0.08 s |
+| Open the airport, until the picture is complete | 1.92 s | 2.23 s |
+| Memory after that | 430 MB | 440 MB |
+| Drag the map, 30 steps, in cycles | 9.5 G | 9.5 G |
+| Select another object, in cycles | 69 M | 84 M |
+| The same with the tool for taxi routes | 65 M | 115 M |
+
+- The two lines of selecting are from before the properties went through the document once instead of twice (47c04661a). That saved 19 % with the plain tool and 13 % with taxi routes, measured on another day. What is left with taxi routes is in the [punch list](../../bug-punch-list.md#large-documents-each-redraw-of-the-map-walks-all-objects-three-times).
+- No single cause was found for the 0.3 s at the opening. One frame less would save 0.13 s. That was tried and taken back (26c76db4d), as the map could stay blank with a driver that nobody has tried.
+
+## Lines added and removed
+
+From `git diff --shortstat` between two commits of the branch, in the order of the work. `src/` has no tests; those are in `test/`.
+
+| Part | From, to | `src/` | `test/` |
+|---|---|---|---|
+| The window layer on Qt, before this plan | 0137e80cd, 23aa302cd | +16312 -40975 | +17189 -0 |
+| 1 to 4, the library | 23aa302cd, 4d6c0a176 | +1447 -1343 | +3058 -74 |
+| 7, the preview | 4d6c0a176, 29577caa7 | +759 -729 | +645 -94 |
+| 5, simple dialogs | 29577caa7, 093ede5ed | +1187 -1619 | +1267 -34 |
+| 6, dialogs with tables | 093ede5ed, fce6baf90 | +2965 -5402 | +6101 -416 |
+| 8, the hierarchy | fce6baf90, e8a610234 | +1824 -1844 | +6078 -432 |
+| 9, the properties | e8a610234, b0d9c4891 | +8277 -6006 | +25465 -8301 |
+| 10, the map frame | b0d9c4891, acc66cd64 | +1775 -16200 | +4461 -1298 |
+| 11, cleanup | acc66cd64, 49f44e062 | +677 -1315 | +34065 -33470 |
+| **Parts 1 to 11** | 23aa302cd, 49f44e062 | **+16904 -32451** | **+40011 -2990** |
+| **All, against `master`** | 0137e80cd, 49f44e062 | **+32049 -72259** | **+54210 -0** |
+
+- The rows don't add up to the sums: a line that one part added and a later one removed counts in both, and in no sum.
+- The parts overlapped, so each row is what came to the branch in that time, with repairs of other parts. Part 10 has the unused files of part 11 in it (5438 lines less) and the last fixes of part 9. Part 9 has the repairs of saving, DSF files and exports.
+- The first row also has the fixes of 2.7.3 and the MCP server from pull request #68, and 7596 lines of licence texts.
+- In part 11 most lines of the tests only moved to other files.
+
+Tasks of their own, outside the parts, are in [Deferred, by name](../plans/2026-12-25-qt-part11-cleanup.md#deferred-by-name).
+
+## To check by hand
+
+The only list; it replaces those of the parts. Left out is what the test programs check on all three systems: that all compiles and links, typed values at save, close and quit, Escape and then the letter of a tool, edit commands in fields, how lists and popups end.
+On the Mac these were tried with a real pointer on 2026-12-31 and 2027-01-01, and are left out there: panels dragged, floated, docked and put beside each other, long lists, a plain drag in the hierarchy, Stage Manager, the marks of the current tool. What was tried on Windows is still in the list, as much has changed since.
+
+**How:** with a copy of a package, scratch `--prefs`, `--xsystem` and `--cache`, never with your own X-Plane folder, and never submit to the Gateway. Your own download cache must stay untouched. Where a log out or the release build is tried, close everything else first. The riskiest comes first in each list.
+
+### Any system
+
+1. Rename a runway that a taxi route and a sign refer to, in the table and in the hierarchy. Click the map, answer the question, move the mouse: nothing is dragged. Once with a click into the map of a second document, and once with a click on a check box, which changes once.
+2. The map shows at once after opening, resizing and minimizing. A scrollbar was brought back in 2019 on Windows, and for AMD graphics on the Mac, because the map stayed blank without it. So try an old graphics driver, and such a Mac.
+3. Two screens with different scale, and 100, 150 and 200 %: move the window, a floating panel, the floating preview, the start window. Open a list at the edge between the screens. All stays sharp, and the map doesn't change.
+4. Change between light and dark while WED runs. All can be read: start window and About with the logo, dialogs, the strips at both sides with their turned buttons, a selected row with its icons, tabs, tool icons, options, tilt buttons.
+5. Drag in the hierarchy with a real mouse: between rows, into a folder, scrolling at the edge, Escape, to another document. Nothing disappears. (Mac: also with Cmd and Option, and a click with them on a lock.)
+6. Float the preview with nothing selected; its strip button hides it and shows it again. With an object: never black, smooth edges, right drag, wheel. The texture editor too, docked and floating. With an old driver a picture without smooth edges is fine, none is not.
+7. An input method in the search field, docked and floating, and in a name. Accents and Japanese in names, in paths of an import and of a reference image, and in the comment of an upload to a server on this computer. All arrive right, also after saving.
+8. A narrow window: ">>" opens the second row of options, and a list in it works. With large system text all can still be used, and icons and arrows grow. Cut texts in lists end in "…", or as the system does it.
+9. Import from the Gateway on a freshly installed system: the list loads, so the certificates are found.
+10. Dialogs stay in front of their window, and WED is in front again when they close. The list of problems covers no file window. The start-up messages appear, and the start window doesn't jump.
+11. A facade with sloped walls in the preview and in X-Plane: they look the same.
+12. A screen reader reads tools, options, properties and rows of the hierarchy. Lock, eye and pictures of signs have only tool tips.
+13. Undo by keys: in a field it is for the text, with the focus in a list or tree for the scenery, and it works while a panel is dragged. Delete does nothing in the library.
+14. A list of check boxes or a sign editor closes with a click into another window or another program, and saves once.
+15. Cut off half of the `earth.wed.xml` of an open, changed package, with a good `earth.wed.bak.xml` beside it. File > Revert, then Cancel: the document is as before.
+16. New Scenery Package with the mouse, then F2 (Mac: Return) without a click in the list: the name can be typed. A rename that only changes upper and lower case works.
+17. `test_phase1.py` to `3` on Windows, and `test_parity.py` on Windows and the Mac against its own older run, on a screen with room for 1750 points.
+
+### Windows
+
+1. Lock the screen while you drag an object. Afterwards it isn't stuck to the mouse.
+2. Log out with a name half typed in the hierarchy. WED asks to save.
+3. Drag a panel by its title to each side, float it, close it, open it by the strip. Close and open the document: a floating panel is in front of its window. Restore Frames.
+4. Windows 11, light: the tilt buttons can be seen over snow or a white map. The style rounds and colours a selected row in its own way: icons and "VAR" in the library are readable.
+5. Open a command prompt in a package's folder and rename the package in WED: one message, the old name stays. The same for a new name that ends with a space or a dot.
+6. Alt+F4 closes only the dialog that is in front, and does nothing during an upload or while a list is open. Alt and arrows work in the start window's menu, Ctrl+Y and Alt+Backspace in fields.
+7. Maximize a new document, save, close, open: it is maximized, with the same view.
+8. An upload to a server on this computer, also one that fails: neither its folder (`temp` and six letters) nor the zip stays in the package.
+9. The arrows of the number pad in the sign editor, with Num Lock on and off.
+10. The download cache with a junction in it to a folder elsewhere: nothing outside is deleted.
+11. A double click in the start window opens the package under the mouse. The old window was reported to open another one now and then; that was never seen here.
+12. With the list of problems in front, the menu of the document works.
+
+### Mac
+
+1. Click twice, slowly, on a list in the properties that is low on the screen. Qt may choose the entry under the pointer then. It can be seen, and one undo takes it back.
+2. A signed and notarized build, on macOS 14.4 if possible: it starts, and the map shows. This was never tried.
+3. Type a value and press Cmd+Q, or use Quit in the Dock: WED asks, and "Save" keeps the value. Log out with a changed document: WED asks, and Cancel stops the logout. Cmd+Q during an upload.
+4. Float a panel, drag it slowly to the bottom of the screen, close the document. No crash, and the panel lands or floats (346).
+5. The menu bar with the start window, a document, a dialog and the list of problems in front: all menus, and About, Preferences and Quit. Commands of the document are grey under a dialog. Dialogs are windows, not sheets, and Cmd+. and Esc cancel them. A command picked from the menu bar while a name is edited applies the name first.
+6. Cmd+X, C, V, A and Z in fields of dialogs, searches, table and options, and with another program; Cmd+C also for text in About. Cmd+W with an open list does nothing to the document.
+7. With an open field click a strip button, the variant button and a tool: buttons take no focus there, and the value stays. After a list or a check box of the options the letters pick tools.
+8. Return renames in lists and trees, Cmd+O or Cmd+Down opens. Cmd+Delete and Delete in the hierarchy. Return held down in an upload doesn't also answer the question about warnings.
+9. Cmd and Option with Return, a check box and a choice apply to all. Option with letters and arrows in the sign editor, a long press for accents. Ctrl+click in the hierarchy opens the menu, and toggles nothing.
+10. Trackpad and a slow wheel: zoom in map and preview at the same speed, one step per notch. Two fingers, and Ctrl with a drag, move the map. On a Retina screen the preview and the texture editor have smooth edges.
+11. New document with the Dock at the left: the window isn't under it. Full screen and back: a closed panel stays closed, the others keep their width.
+12. A folder in which `earth.wed.xml` can't be replaced: WED asks at Save, and Return means Cancel.
+
+### Linux
+
+1. GNOME: log out with a changed document. In a simulation WED ended without a question and the edits were gone; the saved file was intact.
+2. GNOME, and another window manager: File > Import opens the desktop's own file window, and Cancel comes back to WED.
+3. Wayland: drag a panel out and back with a real mouse. It docks, and the next click works.
+4. Ubuntu 22.04: draw half a taxiway, choose a marking in the options with the arrows and Return. The shape stays unfinished. And a new document fills the screen; on GNOME 42 it was 1024 x 768.
+5. Real X11, without Xwayland. Start WED without a mouse, then connect one: clicks may count twice until WED is started again, a fault of Qt.
+6. Copy text between WED and another program, both ways.
+
+### At the merge
+
+- **`build_qt.yml` must start for `master`** instead of `feat/qt_widgets`. Otherwise nothing builds or tests `master` by itself: `build_wed.yml` starts only for release branches and runs no tests, and the code for Windows and macOS depends on this CI.
+- **Pull requests:** #68 is in this branch. #69 (small pictures in DDSTool) and #70 (a failed save closes the document) aren't, and the branch has repairs of its own for both (30695c7c1, b40d8e74f).
+- **`docs/superpowers` can't simply be deleted.** The articles, the punch list and comments in `test/qt` refer to "decision N" or to its paths, in nearly 200 lines, and `log.md` most of all. Find them with `grep -rnE 'docs/superpowers|[Dd]ecisions? [0-9]+' docs/knowledge docs/bug-punch-list.md test src`. Two ways:
+  1. Put the reasons that are still needed into the articles and the punch list, take the references out, and delete the folder. More work, and nothing is left that only this port explains.
+  2. Keep the two `decisions.md`, here or next to the articles, and delete plans, specs and reports. The numbers stay valid; paths need a change if the files move. The two logs count on their own, so a number can be in both: say which one is meant.
+- **Squash or not:** some commit messages name people, and a squash leaves those behind. But many decisions say "revert the commit", and after a squash there is none.
+- **The release** needs an entry in `src/WEDCore/README.WorldEditor`; "What users notice" of each part has the points.
 
 ## What Qt replaced, and what is still custom
 
@@ -776,18 +797,22 @@ and the action behind a button; reading and checking the stored layout; Restore 
 against a run of the old program, with the panel open and closed. A new panel also needs a look by hand at another scale, light and dark, docked, floating,
 **after closing and opening the document, and after a drag of the panel on X11**: the faults above were in no test.
 
-## Known problems
+## Open points
 
-For the maintainer to decide:
-- Long names are cut in the list. Less indent, or icons without a column of their own, would help.
+Each point that an earlier part left open is done, or is here.
 
-Left open after the final review, by the part that takes them:
-
-- **Part 7:** all done: closing inside a selection (`closeInSelection`), a damaged layout with a hidden window (`damagedLayoutInNewWindow`), tabs (36). Only the offsets in the next point are left.
-- **Part 8:** all done: phase 2 finds the strip and the panels by clicks, at either side (`find_strip`), and the focus after an alert is in decision 119.
-- **Part 9:** the pane widths went with the splitters. As before: some sets can't be empty (Equipment Type of a ramp, Traffic Type and Operations of a runway use), and who unticks everything gets the old value back without a hint. The test `oldHierarchySplitterStays` still waits a fixed time in four places.
-- **When the branch is merged:** remove `feat/qt_widgets` from `.github/workflows/build_qt.yml`.
-
-In the [punch list](../../bug-punch-list.md): Qt loops
-very long on a damaged toolbar count in the stored layout; an accessibility press on a strip button ends no edit; `forceRefreshIsAsync` fails now and
-then; Wayland can bring back an older window size.
+| Point | Where it is now |
+|---|---|
+| Closing inside a selection, a damaged layout with a hidden window, tabs (part 7) | done: `closeInSelection`, `damagedLayoutInNewWindow`, decision 36 |
+| The strip in phase 2, the focus after an alert (part 8) | done: `find_strip`, decision 119 |
+| Widths of the panes that snap back (part 9) | done, they went with the splitters |
+| A press on a strip button by a screen reader ended no edit | done: it was about the old text fields, which are gone |
+| A damaged `.agp` crashes WED when a document is opened | done in part 11, `damagedAgp` |
+| `GUI_Pane` and `GUI_Window` have functions without a user; `gui-framework.md` is too long; the user manual | done in part 11 |
+| Some sets can't be empty, and WED doesn't say so | [punch list](../../bug-punch-list.md#who-unticks-everything-in-some-sets-gets-the-old-value-back-without-a-hint) |
+| A click is slow in large documents; a damaged layout can hang WED; `forceRefreshIsAsync` fails now and then; Wayland can bring back an older size | [punch list](../../bug-punch-list.md) |
+| A large airport opens about 0.3 s later than before the panels | stays, see [part 11](#part-11-cleanup-done): no single cause was found |
+| `oldHierarchySplitterStays` waits for fixed times | stays, shorter since 0fea1e5e4 |
+| Long names in the library, pictures of a folder as a list, the property inspector, the height of the rows, room for the map on small screens | [Deferred, by name](../plans/2026-12-25-qt-part11-cleanup.md#deferred-by-name) |
+| What was never tried | [To check by hand](#to-check-by-hand) |
+| `feat/qt_widgets` in `build_qt.yml`, and what becomes of `docs/superpowers` | [At the merge](#at-the-merge) |

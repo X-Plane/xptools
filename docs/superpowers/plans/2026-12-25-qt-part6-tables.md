@@ -767,16 +767,4 @@ string	WED_UploadErrorText(curl_http_get_file& curl);							// with the warning 
 - [ ] **Step 6: Report.** In `slice-report.md`: part 6 done, results of the test runs in its table's form, pictures of the validation list and the Gateway import in light and dark, "What users notice", the old switches that went, and the list below. In the main plan note at part 6 where the detailed plan is.
 - [ ] **Step 7: Commit** `Docs: part 6, dialogs with tables and forms`.
 
-**To check on Windows and on a Mac (goes into the report):**
-
-1. All test programs and MCP scripts. `WED.rc` has two lines less: WED must link. The proxy variables must reach curl on Windows, or `nothingLeavesThisComputer` fails.
-2. `--cache` keeps the user's own cache untouched on both.
-3. Mac: the dialogs are windows, not sheets. The document's commands in the menu bar are grey while one of them or the validation list is active, Undo too; a click on the document brings them back. Cmd+C and Cmd+V work in the fields, Cmd+. and Esc cancel.
-4. Mac: Return on a row of a list. Qt's `activated` may need Cmd+O or Cmd+Down there; the button must do it in any case.
-5. Mac: Cmd+Q during an upload to a local server: WED ends.
-6. Windows: Alt+F4 in each dialog closes only the dialog, and does nothing during an upload. With the validation list active, the menu of the document works.
-7. Windows: the upload's folder is always called `tempXXXXXX` there (known, in the bug list). No old one is left, and nothing of it gets into the next zip.
-8. Paths with letters outside ASCII: an import into a package with such a name.
-9. The validation list stays in front of its document's window and doesn't cover a file picker or alert.
-10. A comment in Japanese or with an emoji to a local server: the JSON has it as UTF-8.
-11. Light and dark, also with a change while WED runs; 150 % and 200 %.
+**To check by hand:** the one list for all parts is [in the report](../qt-widgets/slice-report.md#to-check-by-hand).

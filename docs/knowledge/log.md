@@ -478,3 +478,4 @@
 2027-01-01 | fix | Only a press in the window itself, or in a floating panel of it, has Qt forget its copy of the layout, not one in any window → decision 476
 2027-01-01 | update | The tests of `WEDQtTest` don't depend on their order any more, and eight of them wait for what happens instead of for a time, 70 s less on Wayland and 72 on X11 → qt-tests.md, `docs/superpowers/qt-widgets/test-costs.md`
 2027-01-01 | update | `WEDQtTest`: 96 rows of `listEdits`, `keysOpenLists`, `setEdits` and `signEnds` are gone, after the code was broken on purpose to see that others notice → `docs/superpowers/qt-widgets/test-costs.md`, B2
+2027-01-01 | update | An object with only lines or lights of its own (`VLINE`, `VLIGHT`) has no box either, so the map leaves it out though it could be drawn → utils-platform-and-files.md
