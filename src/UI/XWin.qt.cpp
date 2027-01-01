@@ -97,6 +97,19 @@ bool	XQt_IsReleaseLost(const QWidget * widget, const QMouseEvent * press)
 	return press->spontaneous() && widget->window()->windowHandle()->property(BLOCKED_SINCE_PRESS).toBool();
 }
 
+// Before each press. Qt's copy of a layout would take back at the next layout what the user does now, and a drag deletes what it points to (Mac).
+static void	ForgetLayoutCopies(void)
+{
+	const vector<QPointer<XWinQtImpl> > windows(sWindows.begin(), sWindows.end());		// a layout calls their XWins
+	for (const QPointer<XWinQtImpl>& w : windows)
+		if (w && w->layout_copy && w->isVisible())
+		{
+			XWinQtKeep keep(w);
+			w->ForgetLayoutCopy();
+			w->layout()->activate();		// Qt has taken the copy over, and its sizes can be for a larger window
+		}
+}
+
 // Watches the application's own events: holds back a quit while something is busy, and ends the gesture when the user is sent
 // to another program or to a lock screen, as the release may go there, or when a popup opens, as Qt gives the release to that. For
 // XQt_IsReleaseLost it sees each press before Qt moves the focus, and each modal dialog, also those of the system.
@@ -110,6 +123,8 @@ public:
 			const QEvent::Type t = e->type();
 			if (t == QEvent::MouseButtonPress || t == QEvent::MouseButtonDblClick || t == QEvent::WindowBlocked)
 				object->setProperty(BLOCKED_SINCE_PRESS, t == QEvent::WindowBlocked);
+			if (t == QEvent::MouseButtonPress || t == QEvent::NonClientAreaMouseButtonPress)		// the other one: the title of a floating panel
+				ForgetLayoutCopies();
 			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup)
 				QMetaObject::invokeMethod(qApp, &XWinQtImpl::LoseAnyGrab, Qt::QueuedConnection);	// not a tool tip. Not at once: commands that waited for it would run inside show
 		}

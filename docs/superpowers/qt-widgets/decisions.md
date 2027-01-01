@@ -2670,3 +2670,18 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   of all other ways, and a flag for our own calls. That is more code, and a way that is forgotten loses a layout of the user, where comparing at worst stores one too many.
 - **What users notice:** nothing. WED calls `XWin::Resize` for a document window only in its constructor, before it is shown. The window of the 3D preview has no panels.
 - **Reverse:** `untouched` in `XWinQtImpl::ShowWindow`.
+
+## 476. Qt forgets its copy of a layout at the first press of the mouse (2027-01-01, part 11, a crash in a test)
+
+- **Seen:** `onlyTheUsersLayoutIsStored(wide, moves the preview)` crashed now and then on the Mac, and once on Wayland, on busy systems.
+- **Qt's fault (6.12.1):** if a stored layout is too wide for a window that is to be maximized, Qt keeps a copy of it, `QMainWindowLayout::restoredState`, until 150 ms after the last layout. Each layout in that time puts the panels back to it. What it points to can be gone by then:
+  - `addDockWidget` for a panel that is docked already deletes its `QLayoutItem`. `takeAt` takes that out of `savedState`, "to prevent crash", but not out of `restoredState`. That is what the test did. Only a program can, and WED doesn't.
+  - A drag keeps the item, but deletes separator widgets. Qt has those only if separators are one pixel wide, as in the Mac's style.
+- **Can a user get there?** On the Mac in principle, with a whole drag within about 150 ms of the last layout. On all systems the drag can be undone by the next layout.
+  - On the Mac: the copy was there in all 46 runs of the test that crashed, and gone in all 114 that passed. Layouts came up to 209 ms after the window filled the screen, so the 300 ms of the test were no safe wait. 84 drags with a real mouse didn't crash, 11 of 11 with events handed straight to Qt did.
+  - On Linux, with the copy kept for ever and freed memory never used again, 24 things that a user or our code does, each with and without tabs and animations: on X11 with separators of one pixel a drag to another place and back crashed 4 of 4, with normal ones nothing did but `addDockWidget`.
+    Closing and showing, the strip, full screen, Restore Frames and closing the document, which all work without a press, didn't crash.
+- **Choice:** before each press, the application's filter has Qt forget the copies in visible windows, in the way `RestoreLayout` does. Then it lays out the window at once: what Qt takes over from the copy has the sizes for a larger window, and a drag would begin with wrong places.
+- **Why not earlier,** as soon as the window has its final size: nothing says which size is the last one, which is why Qt has a timer. Too early, and the panels lose the widths that the copy is for (360).
+- **Price:** if the user presses the mouse before the system has maximized the window, the panels keep the widths that fit the small one.
+- **Reverse:** `ForgetLayoutCopies` in `XWin.qt.cpp`, and `layout_copy`.

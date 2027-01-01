@@ -345,13 +345,20 @@ void	XWinQtImpl::SizePanels(void)
 }
 
 // If a hidden window is to be maximized and is too small for its layout, Qt keeps a copy for when it is larger. restoreState deletes what the copy points to,
-// so Qt would crash with it later. This is the only public call that has Qt forget the copy. A panel without a place changes nothing else,
-// but it must be gone right after this: Qt makes it a child, and shows it from the event loop if the window is visible.
+// and so does a drag of a panel on the Mac, so Qt would crash with it later. This is the only public call that has Qt forget the copy. A panel without a place
+// changes nothing else, but it must be gone right after this: Qt makes it a child, and shows it from the event loop if the window is visible.
+void	XWinQtImpl::ForgetLayoutCopy(void)
+{
+	layout_copy = false;
+	QDockWidget none;
+	splitDockWidget(&none, &none, Qt::Horizontal);
+}
+
 bool	XWinQtImpl::RestoreLayout(const QByteArray& layout)
 {
 	EndPanelDrags();
-	QDockWidget none;
-	splitDockWidget(&none, &none, Qt::Horizontal);
+	ForgetLayoutCopy();
+	layout_copy = !isVisible();
 	return restoreState(layout, layout_version);
 }
 

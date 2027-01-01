@@ -1424,6 +1424,8 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		for (bool wide : { false, true })
 			for (const char * does : { "nothing", "resizes the window", "resizes the window before a layout", "closes the library at once", "closes the library", "moves the preview" })
 				QTest::addRow("%s, %s", wide ? "wide" : "first start", does) << wide << does;
+		for (const char * does : { "clicks while Qt has its copy", "drags the preview while Qt has its copy" })
+			QTest::addRow("wide, %s", does) << true << does;
 	}
 	void RunningWEDTests::onlyTheUsersLayoutIsStored()						// not what the system makes of the panels when it maximizes the window
 	{
@@ -1455,6 +1457,11 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		mStart->OpenPackage(doc.name);
 		string package;
 		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, package);
+		// Qt keeps a copy of a layout that is too wide, until a timer runs out. Each layout puts the panels back to it (decision 476).
+		struct NoTimer : QObject { bool eventFilter(QObject *, QEvent * e) override { return e->type() == QEvent::Timer; } } no_timer;
+		QMainWindowLayout * qt = static_cast<QMainWindowLayout *>(ImplOf(doc.w)->layout());
+		const bool keeps = does.endsWith("while Qt has its copy");
+		if (keeps) qt->installEventFilter(&no_timer);
 		if (does == "closes the library at once") Panels(doc).library->close();
 		QTRY_VERIFY(fills());
 		QTest::qWait(300);
@@ -1462,7 +1469,26 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 			const Panels p(doc);
 			if (wide && p.library->isVisible()) VERIFY_PLACES(p.AllInside() && p.library->width() < library);
 			if (does == "closes the library") p.library->close();
-			if (does == "moves the preview") p.im->addDockWidget(Qt::RightDockWidgetArea, p.preview);
+			if (does == "moves the preview")
+			{
+				QTRY_VERIFY(!qt->restoredState);				// Qt would crash: this call deletes what the copy points to. A drag doesn't go this way.
+				p.im->addDockWidget(Qt::RightDockWidgetArea, p.preview);
+			}
+			if (keeps)
+			{
+				QVERIFY(qt->restoredState);
+				const Mover user{ p };
+				const QString before = p.Places();
+				user.Mouse(QEvent::MouseButtonPress, user.Title(p.preview));
+				user.Mouse(QEvent::MouseButtonRelease, user.Title(p.preview));
+				QVERIFY(!qt->restoredState);
+				QCOMPARE(p.Places(), before);
+				if (does.startsWith("drags"))
+				{
+					user.Move(p.preview, user.Spot(p.preview, p.properties, "right"));
+					p.im->layout()->invalidate();
+				}
+			}
 			if (does.startsWith("resizes the window"))
 			{
 				if (does.endsWith("before a layout")) p.im->layout()->invalidate();		// as anything in a panel does that wants another size
@@ -1473,7 +1499,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		}
 		CloseAll();
 		const string stored = GUI_GetPrefString("qt", "document_panels", "");
-		if (does == "nothing" || does.startsWith("resizes the window"))
+		if (does == "nothing" || does.startsWith("resizes the window") || does.startsWith("clicks"))
 		{
 			QCOMPARE(stored, layout);
 			return;
@@ -1482,7 +1508,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		doc = NewDoc();
 		QTRY_VERIFY(fills());
 		const Panels p(doc);
-		if (does == "moves the preview")	VERIFY_PLACES(p.library->isVisible() && p.im->dockWidgetArea(p.preview) == Qt::RightDockWidgetArea);
+		if (does == "moves the preview" || keeps)	VERIFY_PLACES(p.library->isVisible() && p.im->dockWidgetArea(p.preview) == Qt::RightDockWidgetArea);
 		else								VERIFY_PLACES(!p.library->isVisible() && p.preview->isVisible());
 	}
 

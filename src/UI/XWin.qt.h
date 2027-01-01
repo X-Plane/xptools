@@ -75,6 +75,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	void			SetLeastHeight(void);					// of the window, from that of the content
 	void			PanelsChanged(void);					// or the window's size: gives the content its size now, and tells the XWin
 	bool			RestoreLayout(const QByteArray& layout);	// use this, not restoreState
+	void			ForgetLayoutCopy(void);					// that Qt may have made in there
 	void			ShowAsAtFirst(void);					// as they were added, with sizes for the window as it is now
 	void			SizePanels(void);						// only the sizes. All are docked where they were added
 	void			EndPanelDrags(void);					// the panels stay where they are
@@ -111,6 +112,7 @@ struct XWinQtImpl : private XWinQtLast, public QMainWindow {
 	vector<Panel>	panels;
 	QDockWidget *	moved = nullptr;		// docked, and SettleMove comes soon
 	QByteArray		first_layout;			// saveState() with all panels where they were added. Their widths are for a window with room for all
+	bool			layout_copy = false;	// Qt may have a copy of the layout from RestoreLayout
 	string			shown_layout;			// GetPanelLayout() when the window was shown, or with the size that it got later, until the user changes the panels
 	bool			as_shown = false;		// for event(): it was still that before the window got its new size
 	QToolBar *		strips[2] = { nullptr, nullptr };		// left and right, if there are panels
