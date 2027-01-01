@@ -3729,6 +3729,8 @@ struct Blinking : QProxyStyle {
 		SelectThings(doc, { "Hill" });
 		PropertyTable t(doc, QSize(400, 500));
 		SHOW(t);
+		const auto interval = qScopeGuard([before = QApplication::doubleClickInterval()] { QApplication::setDoubleClickInterval(before); });
+		QApplication::setDoubleClickInterval(100);				// each question below waits until it is over
 		QStringList asked;
 		QWindow * w = t.window.windowHandle();
 		const QModelIndex file = t.Find("Resource");
@@ -5374,6 +5376,10 @@ struct Blinking : QProxyStyle {
 		int resets = 0;
 		QObject watch;
 		connect(p.model, &QAbstractItemModel::modelReset, &watch, [&] { ++resets; });
+		QEventLoop until_filled;
+		QTimer later;											// as the one that fills the panel, and Qt takes them in the order in which they start. So once this is over, that is too
+		later.setSingleShot(true);
+		connect(&later, &QTimer::timeout, &until_filled, &QEventLoop::quit);
 		for (bool closed : { true, false })
 		{
 			if (closed) p.dock->close();
@@ -5381,11 +5387,14 @@ struct Blinking : QProxyStyle {
 			QTRY_VERIFY(!p.table->isVisible());
 			QTest::qWait(50);
 			resets = 0;
+			ImplOf(doc.w)->setUpdatesEnabled(false);			// else each time waits for a frame on the screen
 			for (int n = 0; n < 100; ++n)
 			{
 				doc.Select(n % 2 ? "Hangar" : "Taxi");
-				QTest::qWait(1);
+				later.start(0);
+				until_filled.exec();
 			}
+			ImplOf(doc.w)->setUpdatesEnabled(true);
 			QCOMPARE(resets, 0);
 			if (closed) Library::Click(StripButtonOf(p.dock), StripButtonOf(p.dock)->rect().center());
 			else		ClickTab(p.dock);
