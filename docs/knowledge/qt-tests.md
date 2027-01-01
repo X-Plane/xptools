@@ -35,8 +35,8 @@ pointer and use the clipboard. Many articles name the tests for what they say.
 
 ### Running `WEDQtTest`
 
-- **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py`, so one stuck test costs two minutes and not the tests after it. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or macOS's
-  crash report) and starts it again with the other rows of that test and the tests after it. On Linux Wayland runs beside X11 (`.github/scripts/background.sh`), with its own copy of the program and its own folders for temporary files, settings and cache. A later step waits for it and shows its output.
+- **`WEDQtTest` in CI** runs through `test/qt/run_wed_tests_here.py`, so one stuck test costs two minutes and not the tests after it. On the Mac the tests run only there. A test that blocks the main thread also stops its own watchdog, so the script looks from outside: it prints where the program was (only on the Mac: `sample`, or what the
+  program itself has printed in a crash, as macOS does not write a report for every one) and starts it again with the other rows of that test and the tests after it. On Linux Wayland runs beside X11 (`.github/scripts/background.sh`), with its own copy of the program and its own folders for temporary files, settings and cache. A later step waits for it and shows its output.
   - At the end it prints `SUM    :` lines: the 25 tests that took longest with all their rows, over all starts and parts, and `NewDoc`, `Front` and `CloseAll`. The program tells it the times of these three in `SPENT  :` lines, which it doesn't print; those of a row that crashes are lost. `run_test.sh` shows the sums.
 - **On the Mac,** in CI or not:
   - `GetApplicationPath` is the folder of the bundle, so a test that starts the program again uses `ThisProgram`.
