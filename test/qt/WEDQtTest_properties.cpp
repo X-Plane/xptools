@@ -3354,8 +3354,8 @@ struct Blinking : QProxyStyle {
 			{ "tick, Ctrl+Alt+Tab", "one" }, { "tick, held Ctrl+Return", "all" }, { "tick, held Return", "one" }, { "tick, held Ctrl+Tab", "all" }, { "tick, Ctrl+Return, then Return", "all" },
 			{ "tick, Return, then Ctrl+Return", "one" }, { "tick with Ctrl, Return", "one" }, { "tick twice, Return", "" }, { "tick twice, outside", "" }, { "tick twice, Ctrl+Tab", "" } };
 		for (auto& [by, changes] : ends) QTest::addRow("zone, %s", by) << "Exclusions" << QStringList({ "Zone", "Other zone" }) << "Forests" << by << changes;
-		for (auto& [by, changes] : ends)						// stored in another way
-			if (QString(by).endsWith("Return") && !QString(by).contains(", then")) QTest::addRow("ramp, %s", by) << "Equipment Type" << QStringList({ "Ramp", "Other ramp" }) << "Jets" << by << changes;
+		for (auto& [by, changes] : ends)						// stored in another way, which the end of an edit doesn't know
+			if (QStringList({ "Return", "Ctrl+Return", "tick, Return", "tick, Ctrl+Return" }).contains(by)) QTest::addRow("ramp, %s", by) << "Equipment Type" << QStringList({ "Ramp", "Other ramp" }) << "Jets" << by << changes;
 	}
 	void RunningWEDTests::setEdits()											// how the edit of several choices ends, and who gets them
 	{

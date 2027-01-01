@@ -147,6 +147,7 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - "Stored in another way" matters where the value is read and written, not where the edit ends.
 - Stays: "ramp" with "Return", "Ctrl+Return", "tick, Return" and "tick, Ctrl+Return". What covers the rest: the row "zone, ..." of the same name.
 - Risk: low.
+- **Done (2027-01-01), 9 rows.** Seconds: Wayland 38.7 before, 34.5 after; X11 33.4 before, 29.7 after. 7 breaks were noticed by a "ramp" row that goes, and each of them by the "zone" row of the same name.
 
 **11. `signEnds`, 9 of its 14 "and back" rows: 3.4 / 2.6**
 - The popup is a `WED_PopupEditor`, the same as for several choices. "And back" only asks whether an unchanged sign is saved.
