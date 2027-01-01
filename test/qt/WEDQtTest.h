@@ -2380,7 +2380,7 @@ private Q_SLOTS:
 	void metadataComesFromTheCache();
 	void uploadToThisComputerTakesNoProxy();
 	void uploadIsNotRedirected_data(); void uploadIsNotRedirected();
-	void uploadTimeouts_data(); void uploadTimeouts();
+	void uploadTimeouts();
 	void uploadThatCannotConnect_data(); void uploadThatCannotConnect();
 	void downloadWithWrongSize();
 	void fakeGateway();
