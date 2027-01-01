@@ -293,8 +293,8 @@ A column for each selected object, a row for each property that one of them has.
 - **There is no value merging across objects.** Different objects just give columns with empty cells. Aggregating
   values inside one object (a chain's lines or lights shown as the union over its nodes) is
   `WED_PropIntEnumSetUnion` in `WEDCore/WED_PropertyHelper.cpp` (see [wed-entities.md](wed-entities.md)).
-- **It keeps IDs and names only.** `Fill` takes them from the document and resets the model if they differ; `WouldChange` says so without doing it. Both look at every property of every selected object, so
-  call them once after a change and not in the middle of one.
+- **It keeps IDs and names only.** `Fill` takes them from the document, resets the model if they differ, and says whether it did; `WouldChange` only says so. Both go through the whole document for the order of the selection (5 ms in Los Angeles)
+  and look at every property of every selected object, so call one of them, once after a change and not in the middle of one. `Refill` needs both only if an editor is open: that stays open if nothing would change.
 - **Values are read when Qt asks,** so after a change of a value a redraw is enough, and only cells in view cost anything. Between a change and the next `Fill` an ID can be of something that is gone: its column is empty then.
 - The columns have the order of the tree (`WED_GetSelectionInOrder`), and also things without a row there have one, as the nodes of a taxiway. The rows are those of `WED_PropertyNames`. Names count as they are: "Heading" of a runway and "heading" of an object are two rows.
 - A cell without the property has no flags and no data. Yes/no has a check state and no text; Locked and Hidden are `PartiallyChecked` if only a parent has them. What can't be edited has
@@ -386,7 +386,7 @@ A column for each selected object, a row for each property that one of them has.
 ### Properties panel (`WED_PropertyPanel`)
 The choice of the map mode, and below it the table of properties, or in the mode "Texture" the texture editor. A dock panel `properties` at the right. It follows `WED_HierarchyPanel` in what it owns and how it goes.
 - **It fills the table from the event loop, never in a message.** `msg_ArchiveChanged` starts a timer of 0 ms, and `Refill` first ends an open edit, which is a command: inside the message that would be one in another. The value goes to the object that it was typed for, since the model still has that one. The current cell then comes back by ID and name, or by the name alone if the object isn't selected any more, and the table doesn't scroll.
-- While something is being written `Refill` does nothing, and `WED_AfterWriting` starts the timer again. There is no note of what was missed: `WouldChange` compares, so one time too often costs little, and after an exception the next message does it.
+- While something is being written `Refill` does nothing, and `WED_AfterWriting` starts the timer again. There is no note of what was missed: `Fill` compares, so one time too often costs little, and after an exception the next message does it.
 - A panel that can't be seen isn't filled. Its `showEvent` starts the timer. That counts behind another tab too, as `SettlePanels` hides the widget there. Its `hideEvent` does too, and then `Refill` only ends an open edit: a text field loses the focus, and Qt
   saves it, but the ticks of an open popup would wait unseen in the hidden cell.
 - **Whoever does something else calls `EndEdit` first** (`WED_DocumentWindow::EndEdits`), which also ends a drag in the texture editor. **Undo and Redo with false:** they can change the selection, `Refill` would then save the typed value after them, and Redo would be gone.

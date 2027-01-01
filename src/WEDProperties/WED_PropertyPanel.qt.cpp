@@ -214,7 +214,7 @@ void	WED_PropertyPanel::Refill(void)
 	WED_PropertyModel * model = mWidgets->model;
 	WED_PropertyView * table = mWidgets->table;
 	const bool visible = mWidgets->box->isVisible();		// Comes again when it is shown. Behind another tab it is hidden too
-	if (visible && !model->WouldChange()) return;
+	if (visible && WED_GetCellEditor(table) && !model->WouldChange()) return;		// then it stays open. Without one Fill looks by itself: each look goes through the whole document
 
 	const XWinQtKeep keep(XQt_WindowAround(mWidgets->box));
 	QPointer<QObject> alive(mWidgets->focus.get());
@@ -223,7 +223,7 @@ void	WED_PropertyPanel::Refill(void)
 	const QModelIndex current = table->currentIndex();
 	const int id = current.isValid() ? model->GetID(current.column()) : 0;
 	const string name = current.isValid() ? model->GetName(current.row()) : string();
-	model->Fill();
+	if (!model->Fill()) return;
 	QModelIndex at = model->Find(id, name);
 	if (!at.isValid() && model->columnCount()) at = model->Find(model->GetID(0), name);
 	table->setAutoScroll(false);							// one looks at the same rows of one object after the other

@@ -36,16 +36,17 @@ bool	WED_PropertyModel::WouldChange(void) const
 	return ids != mIDs || names != mNames;
 }
 
-void	WED_PropertyModel::Fill(void)
+bool	WED_PropertyModel::Fill(void)
 {
 	vector<int> ids;
 	vector<string> names;
 	Collect(ids, names);
-	if (ids == mIDs && names == mNames) return;
+	if (ids == mIDs && names == mNames) return false;
 	beginResetModel();
 	mIDs.swap(ids);
 	mNames.swap(names);
 	endResetModel();
+	return true;
 }
 
 void	WED_PropertyModel::Detach(void)
