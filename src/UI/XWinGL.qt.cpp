@@ -8,7 +8,7 @@
 
 // Qt draws the widget into a framebuffer object of its own and puts that on the screen, so while drawing, framebuffer 0 is not
 // ours. The id changes when the size does.
-XWinQtCanvas::XWinQtCanvas(int redraws) : mRedraws(redraws)
+XWinQtCanvas::XWinQtCanvas(void)
 {
 	// Qt has another context current now
 	connect(this, &QOpenGLWidget::frameSwapped, this, [this]
@@ -60,20 +60,18 @@ bool	XWinQtCanvas::event(QEvent * e)
 {
 	bool result = QOpenGLWidget::event(e);
 	if (e->type() == QEvent::DevicePixelRatioChange) update();		// the framebuffer is a new, empty one
-	// More frames after the first one, or a window that never draws again would stay wrong:
+	// Two frames more after the first one, or a window that never draws again would stay wrong:
 	// - A panel that is dragged gets another system window, and Qt drops our texture. On X11 the panel stayed black. One frame more isn't
 	//   enough: the first frame in the new window needn't paint this widget, the second makes the texture, and the third shows it.
 	// - On Wayland, Qt changes the size of the EGL surface only after Mesa has taken the buffer for the frame. So where Qt draws the
-	//   title bar, the first frame has no room for it, but the second has.
-	if (e->type() == QEvent::Show) mRedraw = mRedraws;
+	//   title bar, the first frame has no room for it.
+	if (e->type() == QEvent::Show) mRedraw = 2;
 	return result;
 }
 
 // The content of an XWinGL
 class XWinQtGL : public XWinQtCanvas {
 public:
-
-	XWinQtGL(void) : XWinQtCanvas(1) { }		// it stays in its window, and a frame of a large airport takes 0.1 s
 
 	float	test_scale = 0;				// 0: the real one
 

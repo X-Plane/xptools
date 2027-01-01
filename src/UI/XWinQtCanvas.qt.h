@@ -10,7 +10,7 @@
 // It still runs while Qt paints, so it must not change the layout, for example by setting the text of a label.
 class XWinQtCanvas : public QOpenGLWidget {
 public:
-	explicit		XWinQtCanvas(int redraws = 2);		// frames to draw after the first one of each show. 2 if it can get another system window, as in a panel
+					XWinQtCanvas(void);
 protected:
 	virtual void	Draw(void) = 0;				// its context and framebuffer are current
 	void			DrawNothing(void);			// for Draw: only the background of a window
@@ -18,7 +18,6 @@ protected:
 	void			resizeEvent(QResizeEvent * e) override;
 	bool			event(QEvent * e) override;
 private:
-	const int		mRedraws;
 	int				mRedraw = 0;				// frames to draw after the next one
 	bool			mInResize = false;
 };

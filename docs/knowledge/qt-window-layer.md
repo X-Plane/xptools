@@ -87,14 +87,14 @@ It has the rules for `XWinQtKeep`, `XWinQtBusy`, `XWinQtLoop` and `LoseGrab`. An
   - it tells `XWinQtBusy` which widget is drawing. An alert can come up in there, for a missing texture, and its loop leaves another context current;
   - it sets alpha to 1 after `Draw`, or a Wayland compositor shows what is behind the window;
   - after each frame it makes the shared context current;
-  - it draws again after a change of scale, and twice after each show, or once if it is the content of a window (see below);
+  - it draws again after a change of scale, and twice after each show (see below);
   - `DrawNothing` fills it with the background of a window, for a `Draw` without anything to show.
 
   Start the frame with `GUI_GraphState::BeginFrame(w, h, scale)`, as nothing of the last one can be relied on. `Draw` never runs inside `resizeEvent`, but
   while Qt paints, so change no layout in it, not even the text of a label. An event loop in it, as of an alert, needs what is said above and in `XWin.qt.h`.
 - **A dragged panel gets another system window, and its OpenGL widget was black after that (X11).** With shared contexts Qt drops the widget's texture
   (`WindowAboutToChangeInternal`), but asks for no new frame. It makes the texture in the next paint event, and as it collects the textures of a frame before it sends those events, it shows
-  it only in the frame after that. So `XWinQtCanvas::event` asks for two more frames after each show. The content of an `XWinGL`, such as the map, never changes its window and gets only the one that Wayland needs (decision 485). Tests can only count them (`previewIsDrawnInNewWindow`):
+  it only in the frame after that. So `XWinQtCanvas::event` asks for two more frames after each show. Tests can only count them (`previewIsDrawnInNewWindow`):
   `grabFramebuffer` was right all the time, and `QScreen::grabWindow` gives a black picture on Xwayland.
 - Qt may change the `glPixelStorei` alignment between frames, so `paintGL` sets both back to 1 before each `Draw`.
 - For the wheel use `XQt_WheelDelta` (`XWin.qt.h`), not `angleDelta`: on the Mac a trackpad says more in `pixelDelta`. The map and the preview do.

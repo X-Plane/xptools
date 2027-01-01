@@ -471,4 +471,3 @@
 2026-12-31 | update | `WEDQtTest.cpp` is split by area: the code of the tests in `WEDQtTest_*.cpp`, helpers and the two classes, whose order is the order of a run, in `WEDQtTest.h` → decision 463
 2027-01-01 | fix | An object without triangles, such as a lone light, has a box of no size instead of what was in the memory; that box also spoiled five of X-Plane's `.agp` files. New in the punch list: the height of an `.agp` without objects → utils-platform-and-files.md
 2027-01-01 | update | The properties go through the document once after a command, not twice; `WED_PropertyModel::Fill` says whether it changed something → wed-ui-panes.md
-2027-01-01 | update | The map draws one more frame after it is shown, not two, as each takes 0.1 s in Los Angeles → qt-window-layer.md, decision 485
