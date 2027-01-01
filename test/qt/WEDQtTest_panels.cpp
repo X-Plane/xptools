@@ -76,6 +76,7 @@
 		QString bad;							// all scales, to compare them
 		TestWindow w;
 		ColorPane left(&w, 0, 0, 133, 300, 255, 0, 0), right(&w, 133, 0, 400, 300, 0, 0, 255);
+		QTRY_VERIFY(w.mImpl->ready && w.mImpl->content->size() == QSize(400, 300));		// see scaleChangeRealigns
 		for (float s : { 0.0f, 1.25f, 1.5f, 2.0f })		// 0: the real one
 		{
 			w.SetPixelScaleForTest(s);
