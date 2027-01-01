@@ -358,9 +358,9 @@
 // Moves panels as a user does
 struct Mover {
 	const Panels&	p;
-	void	Mouse(QEvent::Type type, const QPoint& at) const
+	void	Mouse(QEvent::Type type, const QPoint& at, QWindow * w = nullptr) const
 	{
-		QWindow * w = p.im->windowHandle();
+		if (!w) w = p.im->windowHandle();
 		QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(w, at, w->mapToGlobal(at), type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
 			type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, type);
 		QTest::qWait(20);
@@ -1481,12 +1481,17 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 				const Mover user{ p };
 				const QString before = p.Places();
 				p.library->updateGeometry();					// a layout waits too, and the press does it
+				for (QEvent::Type t : { QEvent::MouseButtonPress, QEvent::MouseButtonRelease }) user.Mouse(t, { 5, 5 }, ImplOf(mStart)->windowHandle());
+				QVERIFY(qt->restoredState);						// not by a click in another window: the second one of a double click that opens the package can come this late
 				user.Mouse(QEvent::MouseButtonPress, user.Title(p.preview));
 				user.Mouse(QEvent::MouseButtonRelease, user.Title(p.preview));
 				QVERIFY(!qt->restoredState);
 				QCOMPARE(p.Places(), before);
 				if (does.startsWith("drags"))
 				{
+					p.preview->setFloating(true);
+					QCOMPARE(p.preview->windowHandle()->transientParent(), p.im->windowHandle());		// so a press in there counts for the document
+					p.preview->setFloating(false);
 					user.Move(p.preview, user.Spot(p.preview, p.properties, "right"));
 					p.im->layout()->invalidate();
 				}

@@ -2681,10 +2681,10 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   - On the Mac: the copy was there in all 46 runs of the test that crashed, and gone in all 114 that passed. Layouts came up to 209 ms after the window filled the screen, so the 300 ms of the test were no safe wait. 84 drags with a real mouse didn't crash, 11 of 11 with events handed straight to Qt did.
   - On Linux, with the copy kept for ever and freed memory never used again, 24 things that a user or our code does, each with and without tabs and animations: on X11 with separators of one pixel a drag to another place and back crashed 4 of 4, with normal ones nothing did but `addDockWidget`.
     Closing and showing, the strip, full screen, Restore Frames and closing the document, which all work without a press, didn't crash.
-- **Choice:** before each press, the application's filter has Qt forget the copies in visible windows, in the way `RestoreLayout` does. Then it lays out the window at once: what Qt takes over from the copy has the sizes for a larger window, and a drag would begin with wrong places.
+- **Choice:** before each press, the application's filter has Qt forget the copy in the window that is pressed, or that the pressed floating panel belongs to, in the way `RestoreLayout` does. Then it lays out the window at once: what Qt takes over from the copy has the sizes for a larger window, and a drag would begin with wrong places.
 - **Why not earlier,** as soon as the window has its final size: nothing says which size is the last one, which is why Qt has a timer. Too early, and the panels lose the widths that the copy is for (360).
-- **Price:** if the user presses the mouse before the system has maximized the window, the panels keep the widths that fit the small one.
-- **Reverse:** `ForgetLayoutCopies` in `XWin.qt.cpp`, and `layout_copy`.
+- **Price:** if the user presses the mouse in a window before the system has maximized it, the panels keep the widths that fit the small one.
+- **Reverse:** `ForgetLayoutCopy` in `XWin.qt.cpp`, and `layout_copy`.
 
 ## 495. Whether the user has changed the panels is told from what can be seen of them (2027-01-01, layout of the panels)
 

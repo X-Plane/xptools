@@ -253,7 +253,7 @@ To go back to the normal Qt, run `git checkout conan/qt.lock` and step 6.
 * Wayland: the wrong window can keep the focus. `RepairFocus` in `XQtApp.qt.cpp`
 * The portal: Qt waits 25 seconds for one that doesn't answer (`PortalAnswers` in `XQtApp.qt.cpp`), and can miss the answer to a file dialog (`ExecFileDialog` in `PlatformUtils.qt.cpp`)
 * Dropped files are lost if the portal needs more than 10 ms: Qt is built without that part, see `conanfile.py`
-* Stored panel layouts: a crash with a hidden window that is to be maximized, and with a drag soon after it is shown (decision 476). `XWinQtImpl::ForgetLayoutCopy` in `src/UI/XWinPanels.qt.cpp`, used by `RestoreLayout` and by each press (`ForgetLayoutCopies` in
+* Stored panel layouts: a crash with a hidden window that is to be maximized, and with a drag soon after it is shown (decision 476). `XWinQtImpl::ForgetLayoutCopy` in `src/UI/XWinPanels.qt.cpp`, used by `RestoreLayout` and by the first press (`ForgetLayoutCopy` in
   `XWin.qt.cpp`). Look whether `QMainWindowLayout::restoredState` still points to what `restoreState`, `takeAt` and a drag delete (items and separator widgets), and whether `splitDockWidget` still calls `applyRestoredState`
 * The second row of a toolbar: a crash when a widget in it is deleted, and widgets that stay hidden. `Widgets::Remove` and `OptionsBar` in `WED_MapFrame.qt.cpp`
 * An OpenGL panel stays black after it was dragged. `mRedraw` in `src/UI/XWinGL.qt.cpp`

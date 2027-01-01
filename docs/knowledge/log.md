@@ -475,3 +475,4 @@
 2027-01-01 | fix | An object without triangles, such as a lone light, has a box of no size instead of what was in the memory; that box also spoiled five of X-Plane's `.agp` files. New in the punch list: the height of an `.agp` without objects → utils-platform-and-files.md
 2026-12-31 | update | A crash of `WEDQtTest` on the Mac prints its own stack, as macOS does not write a report for every one → qt-tests.md
 2027-01-01 | update | The properties go through the document once after a command, not twice; `WED_PropertyModel::Fill` says whether it changed something → wed-ui-panes.md
+2027-01-01 | fix | Only a press in the window itself, or in a floating panel of it, has Qt forget its copy of the layout, not one in any window → decision 476
