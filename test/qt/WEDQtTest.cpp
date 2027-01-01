@@ -243,6 +243,10 @@ static int			sFailed = 1;			// also if WED ends before the tests have run
 			if (im->owner == mStart || dynamic_cast<WED_DocumentWindow *>(im->owner)) keep.push_back(im);
 		CloseExtraWindows(keep);
 		CloseAll();
+#if HAS_GATEWAY
+		gPlatformModalHooks = &kHooks;
+		WED_TellCutUploads();							// of a document that closed during one. Else CanQuit tells it, in some later test
+#endif
 		DeleteNewScenery();
 		GUI_SetPrefString("qt", "document_panels", "");
 		QTRY_COMPARE(Windows(), vector<XWinQtImpl *>{ ImplOf(mStart) });
