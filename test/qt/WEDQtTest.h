@@ -2551,8 +2551,11 @@ private Q_SLOTS:
 		QByteArray text = "I\n1100 Version\n\n";
 		int n = 0;
 		for (const char * apt : { "XCCC Zulu", "XAAA Mike", "XBBB Alpha" })
-			text += QByteArray("1 100 0 0 ") + apt + "\n100 45.00 1 0 0.25 0 2 0 09 4" + QByteArray::number(++n) + ".00000000 -071.00000000 0 0 1 0 0 0 27 4" +
-				QByteArray::number(n) + ".00000000 -070.98000000 0 0 1 0 0 0\n\n";
+		{
+			const QByteArray lat = "4" + QByteArray::number(++n) + ".00000000";
+			text += QByteArray("1 100 0 0 ") + apt + "\n100 45.00 1 0 0.25 0 2 0 09 " + lat + " -071.00000000 0 0 1 0 0 0 27 " +
+				lat + " -070.98000000 0 0 1 0 0 0\n\n";
+		}
 		QFile file(dir.filePath("apt.dat"));
 		if (file.open(QIODevice::WriteOnly)) file.write(text + "99\n");
 		return file.fileName();

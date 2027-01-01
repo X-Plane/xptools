@@ -3483,7 +3483,7 @@ private Q_SLOTS:
 		struct Gone : public PanelWin {								// as when an alert in there closes the document
 			bool	in_button;
 			Gone(bool b) : in_button(b) { }
-			void	PanelButton(void)			{ if (in_button) delete this; }
+			void	PanelButton(void) override	{ if (in_button) delete this; }
 			void	Resized(int x, int y) override	{ if (!in_button && Dock()->isHidden()) delete this; }
 		};
 		for (bool in_button : { true, false })
