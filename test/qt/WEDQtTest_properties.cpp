@@ -3103,8 +3103,11 @@ struct Blinking : QProxyStyle {
 			{ "several", { "Exclusions", "Zone" } } };
 		struct { const char * name; Qt::Key key; int with; const char * typed; } keys[] = { { "Return", Qt::Key_Return, Qt::NoModifier, "\r" }, { "Enter", Qt::Key_Enter, Qt::KeypadModifier, "\r" },
 			{ "Space", Qt::Key_Space, Qt::NoModifier, " " }, { "F4", Qt::Key_F4, Qt::NoModifier, "" }, { "Alt+Down", Qt::Key_Down, Qt::AltModifier, "" } };
+		// Enter, F4 and Alt+Down go the same way as Return in WED_PropertyView, whatever list it is. Space goes another one in Qt.
+		const QStringList others = { "Return", "Space" };
 		for (auto& [kind, what] : kinds)
-			for (auto& k : keys) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
+			for (auto& k : keys)
+				if ((strcmp(kind, "road") && strcmp(kind, "line")) || others.contains(k.name)) QTest::addRow("%s, %s", kind, k.name) << what.first << what.second << int(k.key) << k.with << k.typed;
 	}
 	void RunningWEDTests::keysOpenLists()									// on a closed cell, as with a QComboBox
 	{

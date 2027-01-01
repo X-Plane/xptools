@@ -141,6 +141,7 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - Five keys for four kinds of lists. `WED_PropertyView::keyPressEvent` asks only `HasList`, one line for all kinds.
 - Goes: "road" and "line" with Enter, Space, F4 and Alt+Down. What covers them: "choice" with the same keys. "road, Return" and "line, Return" stay, and all of "several", which has another editor.
 - Risk: low.
+- **Done (2027-01-01), 6 rows, not 8.** Seconds: Wayland 18.3 before, 13.0 after; X11 16.1 before, 11.2 after. "road, Space" and "line, Space" stay: Space doesn't come through `keyPressEvent`, and the break for it was never reached. For the others 7 breaks, each noticed by a row that stays.
 
 **10. `setEdits`, 9 of its 13 "ramp" rows: 4.1 / 3.3**
 - "Stored in another way" matters where the value is read and written, not where the edit ends.
