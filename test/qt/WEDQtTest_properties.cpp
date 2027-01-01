@@ -2493,10 +2493,11 @@ struct Blinking : QProxyStyle {
 		QTest::addColumn<QString>("changes");					// "", "one" or "all"
 		const std::pair<const char *, const char *> ends[] = { { "Return", "one" }, { "Enter", "one" }, { "Escape", "" }, { "Tab", "one" }, { "Shift+Tab", "one" }, { "outside", "one" }, { "F4", "one" }, { "end, save", "one" },
 			{ "end, drop", "" }, { "Ctrl+Return", "all" }, { "Alt+Return", "all" }, { "Ctrl+Alt+Return", "one" }, { "Ctrl+Tab", "all" }, { "Alt+Tab", "one" } };
+		const QStringList back = { "Return", "Escape", "Tab", "outside", "Ctrl+Return", "Alt+Return", "Ctrl+Tab" };		// one for each way to FOR_ALL. An end never asks whether the sign is changed.
 		for (auto& [by, changes] : ends)
 		{
 			QTest::addRow("%s", by) << by << true << changes;
-			QTest::addRow("%s, and back", by) << by << false << (QString(changes) == "all" && QString(by).endsWith("Return") ? "all" : "");
+			if (back.contains(by)) QTest::addRow("%s, and back", by) << by << false << (QString(changes) == "all" && QString(by).endsWith("Return") ? "all" : "");
 		}
 	}
 	void RunningWEDTests::signEnds()											// how the edit of a sign ends, and who gets it. The code is one that to_code writes in another way.

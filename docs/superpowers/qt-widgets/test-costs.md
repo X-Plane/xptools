@@ -153,11 +153,13 @@ Gains in seconds, Wayland / X11. "Tried": a prototype ran once on each system an
 - The popup is a `WED_PopupEditor`, the same as for several choices. "And back" only asks whether an unchanged sign is saved.
 - Stays: "and back" for "Return", "Escape", "outside", "Ctrl+Return" and "Ctrl+Tab". What covers the rest: the same ends with a changed sign in `signEnds`, and `setEdits` "zone, <end>" without a tick.
 - Risk: low to medium: `IsUntouched` has a line of its own for signs.
+- **Done (2027-01-01), 7 rows, not 9.** Seconds: Wayland 11.5 before, 8.7 after; X11 9.6 before, 7.3 after. "Alt+Return, and back" stays: nothing else of a sign notices it if Alt doesn't copy an untouched one. "Tab, and back" stays too. 3 breaks were noticed by a row that goes, and each of them by one that stays.
 
 **12. `rightPanels`, the loop over the panels in 4 of its 6 rows: about 3 / 3, not tried**
 - Closed, floating and moved, each followed by Restore Frames, for four panels. At least 0.8 s for each row are fixed waits.
 - What covers it: the same loop in "wide in the file" and "small". The other rows still check the layout at the opening.
 - Risk: medium, the least certain of this list: the height of the properties comes from the file, and "low properties" has another one.
+- **Overtaken:** the test has 3 rows now, and "wide in the file" and "small" are gone since ef4ec0d4e. So nothing covers the loop any more, and it stays.
 
 **13. `hiddenPropertiesWait`, 20 selections for 100: 2.6 / 2.6, tried**
 - It selects something 100 times with the panel closed, and 100 times with it covered, and wants no refill. What covers it: the first 20 of each.
