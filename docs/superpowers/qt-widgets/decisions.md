@@ -2638,5 +2638,7 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
   Nothing moves, but WED stored the layout. From a small window the next documents then got its narrow panels: at 800 the library has 139 and the properties 317, instead of 300 and 478.
 - **Choice:** compare for each panel its side, its place and size, whether it is closed or floats, and the order of the tabs. What is stored is still Qt's `saveState`.
 - **Not chosen:** a fixed least size for each panel. Qt takes it from the widget in the panel, and one that is set there can't be squeezed any more in a low window.
+- **Left:** if the properties are at their least height, a look at the Texture tab really moves the separator by up to 14 points, and that is still stored. By reading, it needs a window less than about 300 high,
+  or a layout of the user's with the properties that low.
 - **Who notices:** nobody, except that narrow panels no longer come from nowhere.
 - **Reverse:** `XWinQtImpl::PanelPlaces`.
