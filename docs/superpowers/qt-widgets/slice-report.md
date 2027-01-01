@@ -618,8 +618,8 @@ each mode of the map; the 3D preview window; lists, sets, the sign editor, tool 
 | System | `XWinQtTest` and `WEDQtTest` |
 |---|---|
 | Linux, Wayland and X11 | No failure: 1291 and 4948 passed in both together |
-| Windows | RESULT-WINDOWS |
-| Mac | RESULT-MAC |
+| Windows | No failure: 581 and 2468 passed (GitHub) |
+| Mac | No failure: 596 and 2457 passed. Apple silicon, by hand and by the tests |
 | Linux, with AddressSanitizer and UndefinedBehaviorSanitizer | No failure, and one report, in old code: "Upgrade Jetways" didn't say at which doors a jetway docks. Repaired, and the test has no report since |
 
 **Weight,** against 23aa302cd: that one has Qt windows already, but WED's own panels and controls. The program from before all of Qt wasn't measured. Los Angeles from the Gateway, 72251 objects, Linux, Wayland, the map equally wide in both, medians of five:
