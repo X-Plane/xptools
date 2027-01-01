@@ -264,7 +264,7 @@ void	XWinQtImpl::ShowWindow(void)
 	}
 	if (owner)						// else they are gone with it
 		for (QDockWidget * dock : floating) dock->show();
-	if (owner && untouched) shown_layout = owner->GetPanelLayout();
+	if (owner && untouched) shown_places = PanelPlaces();
 	raise();
 	activateWindow();
 	showing = false;
@@ -360,7 +360,7 @@ bool	XWinQtImpl::event(QEvent * e)
 		if (owner && ready) owner->Activate();
 		break; }
 	case QEvent::Resize:				// the layout has resized the content by now
-		if (as_shown && owner && !shown_layout.empty()) shown_layout = owner->GetPanelLayout();
+		if (as_shown && owner && !shown_places.isEmpty()) shown_places = PanelPlaces();
 		if (ready) SendSize();
 		break;
 	case QEvent::ThemeChange:			// Qt tells only windows, and a docked panel would keep the buttons of its title: black ones on black

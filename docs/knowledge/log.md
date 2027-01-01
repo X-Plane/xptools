@@ -471,3 +471,4 @@
 2026-12-31 | update | `WEDQtTest.cpp` is split by area: the code of the tests in `WEDQtTest_*.cpp`, helpers and the two classes, whose order is the order of a run, in `WEDQtTest.h` → decision 463
 2027-01-01 | fix | A window that is hidden, resized and shown again doesn't store its panels as the user's, also if Qt had a layout to do just then → wed-ui-panes.md, decision 475
 2027-01-01 | fix | A panel that is dragged right after a window was opened isn't put back by Qt's copy of the stored layout, and doesn't crash on the Mac: a press has Qt forget the copy → qt-window-layer.md, `Building.md`, decision 476
+2027-01-01 | fix | The layout of the panels was stored although the user had not changed it: after a look at the Texture tab, and rarely after `XWin::Resize` of a maximized window on Wayland → wed-ui-panes.md, decision 495

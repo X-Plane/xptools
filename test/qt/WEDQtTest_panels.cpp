@@ -1422,7 +1422,8 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		QTest::addColumn<bool>("wide");						// the user's panels, made on a larger screen. Else there is no layout yet.
 		QTest::addColumn<QString>("does");
 		for (bool wide : { false, true })
-			for (const char * does : { "nothing", "resizes the window", "resizes the window before a layout", "closes the library at once", "closes the library", "moves the preview" })
+			for (const char * does : { "nothing", "resizes the window", "resizes the window before a layout", "looks at the texture", "closes the library at once",
+									 "closes the library", "moves the preview" })
 				QTest::addRow("%s, %s", wide ? "wide" : "first start", does) << wide << does;
 		for (const char * does : { "clicks while Qt has its copy", "drags the preview while Qt has its copy" })
 			QTest::addRow("wide, %s", does) << true << does;
@@ -1479,6 +1480,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 				QVERIFY(qt->restoredState);
 				const Mover user{ p };
 				const QString before = p.Places();
+				p.library->updateGeometry();					// a layout waits too, and the press does it
 				user.Mouse(QEvent::MouseButtonPress, user.Title(p.preview));
 				user.Mouse(QEvent::MouseButtonRelease, user.Title(p.preview));
 				QVERIFY(!qt->restoredState);
@@ -1488,6 +1490,11 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 					user.Move(p.preview, user.Spot(p.preview, p.properties, "right"));
 					p.im->layout()->invalidate();
 				}
+			}
+			if (does == "looks at the texture")							// on Linux its editor needs more height than the table, so the panel's least size grows
+			{
+				p.properties->findChild<QTabBar *>("mode")->setCurrentIndex(tab_Texture);
+				QTRY_VERIFY(ranges::any_of(p.properties->findChildren<QWidget *>(), [](QWidget * w) { return dynamic_cast<WED_TextureEditor *>(w) && w->isVisible(); }));
 			}
 			if (does.startsWith("resizes the window"))
 			{
@@ -1499,7 +1506,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		}
 		CloseAll();
 		const string stored = GUI_GetPrefString("qt", "document_panels", "");
-		if (does == "nothing" || does.startsWith("resizes the window") || does.startsWith("clicks"))
+		if (does == "nothing" || does.startsWith("resizes the window") || does == "looks at the texture" || does.startsWith("clicks"))
 		{
 			QCOMPARE(stored, layout);
 			return;
