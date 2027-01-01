@@ -90,7 +90,6 @@ public:
 #if APL
 			float			GetRetinaBounds(int fbuf[4]);  // returns if its a retina display
 #endif
-			void			GetDesktop(int bounds[4]);  // absolute maximum size - encompassing all moniors or displays
 
 	// Callbacks
 	virtual	void			Timer(void) { }
@@ -112,7 +111,6 @@ public:
 	virtual	int				HandleMenuCmd(xmenu inMenu, int inCommand) { return 0; }
 
 			xmenu			GetMenuBar(void);
-			void			DrawMenuBar(void);
 
 	// Menu API
 	static	xmenu			CreateMenu(xmenu parent, int item, const char * inTitle);

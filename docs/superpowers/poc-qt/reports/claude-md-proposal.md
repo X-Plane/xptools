@@ -1,7 +1,7 @@
 # Proposed change to `CLAUDE.md`
 
 `CLAUDE.md` still describes only the native build, so an agent won't run the Qt tests and may take one of the two toolkits for dead
-code. Not applied: Stefan decides.
+code. Not applied: the maintainer decides.
 
 ```diff
 @@ ## Build

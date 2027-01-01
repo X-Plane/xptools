@@ -4,11 +4,11 @@ One entry per open choice: question, options, choice, reason, how to reverse.
 
 Entries 1, 4, 5 and 18 describe the time with both toolkits, up to the tag `qt-last-dual-toolkit`.
 
-## C1. `GATEWAY_IMPORT_MODE` is 0 on `poc/qt` (2026-12-23, coordinator; approved by Stefan)
+## C1. `GATEWAY_IMPORT_MODE` is 0 on `poc/qt` (2026-12-23, coordinator; approved by the maintainer)
 
 - **Question:** `poc/qt` inherited 1 from 9d8b656a2; `master` has 0. With 1, exports skip validation and a pack export
   can change the open document. Five checks of `test_phase3.py` failed on Windows and Mac with 1, none with 0.
-- **Choice:** 0, in its own commit (5f471cf57). `wed_270_release` still has 1; that is Stefan's to decide.
+- **Choice:** 0, in its own commit (5f471cf57). `wed_270_release` still has 1; that is the maintainer's to decide.
 - **Reverse:** revert 5f471cf57 and record the parity baselines again.
 
 ## C2. Parity test details (2026-12-23, Task 3)
@@ -36,14 +36,14 @@ Entries 1, 4, 5 and 18 describe the time with both toolkits, up to the tag `qt-l
   affected. `compare_parity.py` ignores the values on that line, but the line must be there. The bug is not fixed on this
   branch. Reverse: `Comparison.dsf`.
 
-## C4. Window placement may follow the platform (2026-12-23, Stefan)
+## C4. Window placement may follow the platform (2026-12-23, the maintainer)
 
 - **Question:** must window size, position and zoom rules stay exactly as in the native versions?
 - **Choice:** no. Minor changes are fine, especially towards what is native on each platform.
 - **Still required:** windows are always reachable on a screen, and an unknown position (Wayland) never overwrites the one
   stored in a scenery file.
 
-## C5. Local builds come before CI (2026-12-23, Stefan)
+## C5. Local builds come before CI (2026-12-23, the maintainer)
 
 - **Choice:** first get local builds working on Linux, Mac and Windows; CI may stay red until Task 15.
 
@@ -154,11 +154,11 @@ Entries 1, 4, 5 and 18 describe the time with both toolkits, up to the tag `qt-l
 - **One mouse gesture over all windows**, not one per window, because GUI's defer level is shared. Reverse: `Press`.
 - **Help tips stay until the mouse leaves** (coordinator). Native Windows hides them after about 5 seconds.
   Reverse: the duration given to `QToolTip`.
-- **On macOS the first click in an inactive window also acts, as Qt does by default** (Stefan). Native WED only activates the window.
+- **On macOS the first click in an inactive window also acts, as Qt does by default** (the maintainer). Native WED only activates the window.
 - **A gesture ends when its window or the application becomes inactive**, because the release may never arrive.
   Reverse: `XWinQtImpl::event` and the application state handler.
 - **On macOS a trackpad zooms and scrolls at about half of native's speed**, on purpose: 20 pixels are one step, as for a line of a
-  mouse wheel. **It stays that way** (Stefan, 2026-12-24): on a real trackpad, next to native, Qt feels more natural. That covers only the feel of
+  mouse wheel. **It stays that way** (the maintainer, 2026-12-24): on a real trackpad, next to native, Qt feels more natural. That covers only the feel of
   the speed, by comparison, not a slowly turned mouse wheel. Reverse: `kPixelsPerNotch` in `XWin.qt.cpp`.
 
 ## 10. Glyph advances come from the logical font size (2026-12-23, Task 8)
@@ -303,7 +303,7 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Choice:** leave it. It is Qt's own behaviour, the item under the pointer is the one that is set, and a quick click sets nothing.
 - **Reverse:** for the arrow keys probably `menu.setActiveAction(at)`, not tried. The position needs a menu of our own, or fewer items.
 
-## 21. Qt says what a double-click is (2026-12-24, asked for by Stefan)
+## 21. Qt says what a double-click is (2026-12-24, asked for by the maintainer)
 
 - **Before:** tables and create tools compared the time at which WED handled two clicks with the system's double-click time, and allowed 3 pixels.
 - **Choice:** take Qt's answer, `XWin::IsDoubleClick()`. It goes by the times of the events and the system's settings. It holds only inside the
@@ -336,12 +336,12 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Not taken:** showing the alert after the frame. A failed assert would end WED before that.
 - **Reverse:** `ShowSystemAlert` and the two `drawing` conditions in `PlatformUtils.qt.cpp`.
 
-## 23. The native code is removed although some checks are open (2026-12-24, gaps accepted by Stefan, recorded by the coordinator)
+## 23. The native code is removed although some checks are open (2026-12-24, gaps accepted by the maintainer, recorded by the coordinator)
 
 - **Question:** the rule in `verification.md` wants every check of mouse, popups, drags, keyboard, close, quit and save to pass on every platform first. Some
   need a person, another machine or a logout.
 - **Choice:** remove it, in d6d6eb5c1. The last version with both toolkits is the tag `qt-last-dual-toolkit` (37ed32074).
-- **Accepted by Stefan on 2026-12-24**, the open gaps that he was told about:
+- **Accepted by the maintainer on 2026-12-24**, the open gaps that he was told about:
   - logout with unsaved documents
   - "Close all windows" on the taskbar
   - other keyboard layouts
@@ -365,7 +365,7 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Not covered by a test:** ours read WED's own picture. One that reads the window from the X server (`XGetImage`) on NVIDIA would notice.
 - **Reverse:** remove the `--wrap` line and the last `#if LIN` block with its includes. Do that once Qt fixes it; look at each Qt update.
 
-## 25. Qt on Linux is built with D-Bus (2026-12-25, asked for by Stefan)
+## 25. Qt on Linux is built with D-Bus (2026-12-25, asked for by the maintainer)
 
 - **Before:** WED's menus and dialogs were always light on Linux. Qt's KDE theme, and what asks the desktop portal, only exist with D-Bus, which
   conan-center's recipe leaves out.
@@ -398,7 +398,7 @@ All in `src/Utils/PlatformUtils.qt.cpp`, which is also where to reverse them.
 - **Reverse:** remove the two options in `conanfile.py`, `dbus` and `pkgconf/2.1.0` in `conan/qt.lock`, the `colorSchemeChanged` part in `XQt_Init`, `ReplaceOldKDEColors`, and the test
   `followsTheColoursOfKDE`; then write the notices again. Only light: `setColorScheme(Qt::ColorScheme::Light)` at start-up instead.
 
-## 260. File pickers on Linux are the desktop's own (2026-12-29, asked for by Stefan)
+## 260. File pickers on Linux are the desktop's own (2026-12-29, asked for by the maintainer)
 
 - **Before:** Qt's own file dialog on every desktop, as Qt's themes for KDE and GNOME have none.
 - **Choice:** Qt's theme plugin `xdgdesktopportal`, which was in our Qt package already. File pickers then come from the desktop's portal: KDE's on KDE, GNOME's on GNOME.

@@ -97,6 +97,19 @@ bool	XQt_IsReleaseLost(const QWidget * widget, const QMouseEvent * press)
 	return press->spontaneous() && widget->window()->windowHandle()->property(BLOCKED_SINCE_PRESS).toBool();
 }
 
+// Before each press. Qt's copy of a layout would take back at the next layout what the user does now, and a drag deletes what it points to (Mac).
+static void	ForgetLayoutCopies(void)
+{
+	const vector<QPointer<XWinQtImpl> > windows(sWindows.begin(), sWindows.end());		// a layout calls their XWins
+	for (const QPointer<XWinQtImpl>& w : windows)
+		if (w && w->layout_copy && w->isVisible())
+		{
+			XWinQtKeep keep(w);
+			w->ForgetLayoutCopy();
+			w->layout()->activate();		// Qt has taken the copy over, and its sizes can be for a larger window
+		}
+}
+
 // Watches the application's own events: holds back a quit while something is busy, and ends the gesture when the user is sent
 // to another program or to a lock screen, as the release may go there, or when a popup opens, as Qt gives the release to that. For
 // XQt_IsReleaseLost it sees each press before Qt moves the focus, and each modal dialog, also those of the system.
@@ -110,10 +123,12 @@ public:
 			const QEvent::Type t = e->type();
 			if (t == QEvent::MouseButtonPress || t == QEvent::MouseButtonDblClick || t == QEvent::WindowBlocked)
 				object->setProperty(BLOCKED_SINCE_PRESS, t == QEvent::WindowBlocked);
+			if (t == QEvent::MouseButtonPress || t == QEvent::NonClientAreaMouseButtonPress)		// the other one: the title of a floating panel
+				ForgetLayoutCopies();
 			if (t == QEvent::Show && static_cast<QWindow *>(object)->type() == Qt::Popup)
 				QMetaObject::invokeMethod(qApp, &XWinQtImpl::LoseAnyGrab, Qt::QueuedConnection);	// not a tool tip. Not at once: commands that waited for it would run inside show
 		}
-		if (e->type() == QEvent::Resize)	// Qt lays out the panels before the window itself sees this
+		if (e->type() == QEvent::Resize)	// Qt lays out the panels before the window itself sees this. For a hidden window see ShowWindow
 			if (XWinQtImpl * w = dynamic_cast<XWinQtImpl *>(object)) w->as_shown = w->owner && !w->owner->HasUserLayout();
 		if (object != qApp) return false;
 		if (e->type() == QEvent::ApplicationStateChange)
@@ -221,6 +236,7 @@ static void	RenewSurface(QWindow * window)
 void	XWinQtImpl::ShowWindow(void)
 {
 	XWinQtKeep keep(this);
+	const bool untouched = !panels.empty() && !owner->HasUserLayout();		// now: show() can lay out the panels for another size before it sends the Resize
 	// Keeps a dialog in front of the window that it blocks
 	QWidget * parent = isModal() ? DialogParent() : nullptr;
 	if (parent && parent != this && !isVisible())
@@ -248,7 +264,7 @@ void	XWinQtImpl::ShowWindow(void)
 	}
 	if (owner)						// else they are gone with it
 		for (QDockWidget * dock : floating) dock->show();
-	if (owner && !panels.empty() && shown_layout.empty()) shown_layout = owner->GetPanelLayout();
+	if (owner && untouched) shown_places = PanelPlaces();
 	raise();
 	activateWindow();
 	showing = false;
@@ -344,7 +360,7 @@ bool	XWinQtImpl::event(QEvent * e)
 		if (owner && ready) owner->Activate();
 		break; }
 	case QEvent::Resize:				// the layout has resized the content by now
-		if (as_shown && owner && !shown_layout.empty()) shown_layout = owner->GetPanelLayout();
+		if (as_shown && owner && !shown_places.isEmpty()) shown_places = PanelPlaces();
 		if (ready) SendSize();
 		break;
 	case QEvent::ThemeChange:			// Qt tells only windows, and a docked panel would keep the buttons of its title: black ones on black
@@ -900,17 +916,6 @@ float	XWin::GetRetinaBounds(int fbuf[4])
 	return scale;
 }
 #endif
-
-void	XWin::GetDesktop(int bounds[4])
-{
-	QRect all;
-	for (QScreen * s : QGuiApplication::screens())
-		all |= s->geometry();
-	bounds[0] = all.x();
-	bounds[1] = all.y();
-	bounds[2] = all.x() + all.width();
-	bounds[3] = all.y() + all.height();
-}
 
 void	XWin::ForceRefresh(void)
 {

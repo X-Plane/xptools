@@ -111,22 +111,14 @@ void WED_MapPreviewWindow::FromPrefs(IDocPrefs * prefs)
 
 void WED_MapPreviewWindow::ToPrefs(IDocPrefs * prefs)
 {
-	int x_loc, y_loc, width, height;
-	XWin::GetWindowLoc(&x_loc, &y_loc);
-	XWin::GetBounds(&width, &height);
-
 	int xy[2], zw[2];
 	GetBoundsToStore(xy, zw);
-	x_loc = xy[0];
-	y_loc = xy[1];
-	width = zw[0];
-	height = zw[1];
 	if (XWin::HasKnownPosition())		// as in WED_DocumentWindow
 	{
-		prefs->WriteIntPref("map_preview_window/x_loc", x_loc);
-		prefs->WriteIntPref("map_preview_window/y_loc", y_loc);
+		prefs->WriteIntPref("map_preview_window/x_loc", xy[0]);
+		prefs->WriteIntPref("map_preview_window/y_loc", xy[1]);
 	}
-	prefs->WriteIntPref("map_preview_window/width", width);
-	prefs->WriteIntPref("map_preview_window/height", height);
+	prefs->WriteIntPref("map_preview_window/width", zw[0]);
+	prefs->WriteIntPref("map_preview_window/height", zw[1]);
 	prefs->WriteIntPref("map_preview_window/visible", IsVisible() ? 1 : 0);
 }

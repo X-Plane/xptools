@@ -70,7 +70,8 @@ How to build and test:
 | 29 tool icons as vectors | A designer's work. Only `ToolIcon` in `WED_MapFrame.qt.cpp` changes then |
 | "Damaged facades and objects can crash the previews", the damaged layout that hangs, two WEDs started at once, the Wayland entries | Not caused by this port, or not seen by users. They stay in the punch list |
 | Keys and commands of the texture editor | If part 9 didn't do it. Punch list |
-| Removing `feat/qt_widgets` from `build_qt.yml` | Only when the branch is merged. In the handover |
+| `master` in place of `feat/qt_widgets` in `build_qt.yml` | Only when the branch is merged. In the handover |
+| Whether `docs/superpowers` goes to `master` | The maintainer's choice at the merge. In the handover |
 
 ---
 
@@ -218,7 +219,16 @@ Asked for by the maintainer: when the file is split, look too for tests that can
 
 Only Linux was available and nothing was pushed, so the acceptance "full test run on all platforms" is met only with these steps, which need the maintainer.
 
-**How.** Pushing `feat/qt_widgets` starts `.github/workflows/build_qt.yml`, which builds on Windows, macOS and Linux and runs the test programs as far as it does so today. That is the cheapest first step: errors of the compiler and linker show there. Then a person with each system goes through the list, with scratch `--prefs`, `--xsystem` and `--cache` (the user's own cache must stay untouched), never with their own X-Plane folder, and never submits to the Gateway. When the branch is merged: remove it from `build_qt.yml`. The next release needs an entry in `src/WEDCore/README.WorldEditor`; "What users notice" of the slice report has the points.
+**How.** Pushing `feat/qt_widgets` starts `.github/workflows/build_qt.yml`, which builds on Windows, macOS and Linux and runs the test programs as far as it does so today. That is the cheapest first step: errors of the compiler and linker show there. Then a person with each system goes through the list, with scratch `--prefs`, `--xsystem` and `--cache` (the user's own cache must stay untouched), never with their own X-Plane folder, and never submits to the Gateway. The next release needs an entry in `src/WEDCore/README.WorldEditor`; "What users notice" of the slice report has the points.
+
+**At the merge.**
+
+- **`build_qt.yml` starts for `master`** instead of `feat/qt_widgets`. Otherwise nothing builds or tests `master` by itself: `build_wed.yml` starts only for release branches and runs no tests, and the code for Windows and macOS depends on this CI.
+- **`docs/superpowers` can't simply be deleted.** The first plan says to remove it before the branch goes to `master`. But the articles in `docs/knowledge`, `docs/bug-punch-list.md` and two comments in `test/qt/WEDQtTest_*.cpp` refer to "decision N" or to its paths, in about 180 lines, and `log.md` most of all. Find them with `grep -rnE 'docs/superpowers|[Dd]ecisions? [0-9]+' docs/knowledge docs/bug-punch-list.md test src`. Two ways:
+  1. Put the reasons that are still needed into the articles and the punch list, take the references out, and delete the folder. More work, and nothing is left that only this port explains.
+  2. Keep the two `decisions.md`, here or next to the articles, and delete plans, specs and reports. The numbers stay valid; paths need a change if the files move. The two logs count on their own, so a number can be in both: say which one is meant.
+
+  Names are out of the folder. Some commit messages of the branch still have them: a squash merge leaves those behind.
 
 **A. Both systems, first**
 

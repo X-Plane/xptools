@@ -20,7 +20,7 @@ public:
 					WED_PropertyModel(WED_Archive * archive, IResolver * resolver, QWidget * view);	// view: its parent, and for the size of pictures. Is empty until Fill.
 
 	bool			WouldChange(void) const;			// Fill would reset it
-	void			Fill(void);							// does nothing if it is as before. Not while WED_IsWriting().
+	bool			Fill(void);							// false if it is as before, then it does nothing. Not while WED_IsWriting().
 	void			Detach(void);						// from WED. All cells are empty from then on, and it has no columns once nothing is being written.
 
 	int				GetID(int column) const				{ return mIDs[column]; }

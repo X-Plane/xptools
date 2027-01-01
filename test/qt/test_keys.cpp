@@ -647,7 +647,7 @@ private Q_SLOTS:
 		}
 	}
 
-	// Window messages through Qt's own keyboard code, for every key in the Windows gui_Key_Map of GUI_Window.cpp
+	// Window messages through Qt's own keyboard code, for every key that WED knows on Windows
 	void windowsKeys()
 	{
 		KeyWidget w;

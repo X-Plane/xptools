@@ -1,7 +1,7 @@
 # DSF Library (DSFLib) and DSFTool / DSF2Text
 
 > Source: `src/DSF/` (DSFLib reader/writer, point pools), `src/DSFTools/` (DSFTool CLI + DSF2Text text format) · Build: `cmake/DSFTool.cmake`, and DSFLib + `DSF2Text.cpp` are also compiled into WED (`cmake/WED.cmake`)
-> Raw source: [dsf-library-readme.txt](raw/dsf-library-readme.txt) (Ben's original DSFLib notes from 2004/05; see "What still holds from the raw readme" below) · [`src/DSFTools/README.dsf2text`](../../src/DSFTools/README.dsf2text) (user-facing DSFTool reference. It ships with releases, so it stays where it is. Parts of it are wrong; see below.)
+> Raw source: [dsf-library-readme.txt](raw/dsf-library-readme.txt) (the maintainer's original DSFLib notes from 2004/05; see "What still holds from the raw readme" below) · [`src/DSFTools/README.dsf2text`](../../src/DSFTools/README.dsf2text) (user-facing DSFTool reference. It ships with releases, so it stays where it is. Parts of it are wrong; see below.)
 
 ## Things That Will Bite You
 
@@ -48,7 +48,7 @@ If the bbox straddles a grid line the snapped box doubles. The effects:
 - A large polygon (big forest, long facade, big draped poly) gets a pool as coarse as 1° (about 1.7 m quantum).
 - Any **later small polygon of the same hash_depth** inside that box lands in the coarse pool
   too. Its precision depends on export order, not on its own size.
-  Decision (Ben, 2026-09-25): switch to best-fit — on [the punch list](../bug-punch-list.md).
+  Decision (maintainer, 2026-09-25): switch to best-fit — on [the punch list](../bug-punch-list.md).
 - A whole polygon (all windings) must fit in one pool: at most 65535 points in total, and at most 255
   windings (`NestedPolygonRange` writes the count as a uint8).
 
@@ -285,7 +285,7 @@ The patch depth reported to `BeginPatch_f` is the depth of the pool selected whe
 
 ### Where `README.dsf2text` disagrees with the code
 
-Fixing the shipped doc is on [the punch list](../bug-punch-list.md), high priority (Ben, 2026-09-25).
+Fixing the shipped doc is on [the punch list](../bug-punch-list.md), high priority (maintainer, 2026-09-25).
 
 - The `HEIGHTS` default is **step 1.0, min 0.0 (range 0..65535 m)** (`hgt_scale = 1.0, hgt_offs =
   0.0`), not "1.0 −32758.0". Negative terrain or object elevations need an explicit
@@ -353,7 +353,7 @@ Stale:
   It was added with `da4c9e034` (XST-87, HEIGHTS auto-detect for overlays). The
   `.txt` predates `fe6b094c6`, which changed object precision to `%.5lf` elev and `%.3lf` heading,
   so today's output differs textually. These fixtures should become an **automated regression
-  check** (Ben, 2026-09-25) — on [the punch list](../bug-punch-list.md).
+  check** (maintainer, 2026-09-25) — on [the punch list](../bug-punch-list.md).
 - `test/dsf_export/uv_mapping.xml`: a WED project (rename it to `earth.wed.xml`) with
   ground-painted signs and UV-mapped polygons that used to fail export or crash WED
   (WED-943/WED-1003). The check is visual: after export, there should be no seams at tile

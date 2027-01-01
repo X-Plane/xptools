@@ -34,7 +34,7 @@ static int	VKForChar(int c)
 
 #if IBM
 
-// Windows tells which key it is, so do as gui_Key_Map in GUI_Window.cpp does.
+// Windows tells which key it is
 static int	VKForWindowsVK(quint32 vk)
 {
 	switch(vk) {

@@ -87,11 +87,6 @@ Priority: low, from source, 2026-12-29. DSFLib now makes sure that a DSF has all
 - A tile that can't be read stays in `mTerrains`, empty, and the user isn't told.
 See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#the-reader-checks-sizes-and-indices-before-the-first-callback).
 
-### DSFTool: the name of a raster in a DSF goes into a path
-From source, 2026-12-29: `DSF2Text_AddRaterData` writes `<outfile>.<name of the raster>.raw`, with the name as it is in the DSF. One with `/../` in it can write a `.raw` file in another folder.
-It should replace `/`, `\` and `:`.
-See [dsf-library-and-dsftool.md](knowledge/dsf-library-and-dsftool.md#dsftool-and-the-dsf2text-format-srcdsftools).
-
 ### text2dsf parsing gaps
 Never parses `END_SEGMENT_CURVED`; silently drops vertices whose coordinate count doesn't match the
 declared depth. `BEGIN_POLYGON` without a number of coordinates, which the readme allows, keeps the count of the polygon before.
@@ -139,11 +134,6 @@ Passes `MAP_FILE` without `MAP_SHARED`/`MAP_PRIVATE` (Linux rejects it), so ever
 whole instead of mapped.
 See [utils-platform-and-files.md](knowledge/utils-platform-and-files.md#memfileutils-mapping-lifetime-termination).
 
-### `WED_GISEdge::RebuildCache` reads out of bounds
-Spatial pass loops `GetNumPoints()` (children + 2) but calls `GetNthChild(mm)` — OOB on road edges
-with shape points.
-See [wed-entities.md](knowledge/wed-entities.md#gis-classes-and-the-child-structure-each-one-assumes).
-
 ### Handle tools can leave a Drag/Copy operation open
 `WED_HandleToolBase::KillOperation` / `PreCommandNotification` don't close the op opened for
 `drag_PreMove`/`drag_Move`; any path that bypasses the GUI command defer (tool switch, etc.)
@@ -189,7 +179,7 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#nothin
 From the CI, 2026-12-29; no user has seen it. After a window has left the full screen, Qt's size of the screen's free area stays that of the full screen until the system sends a notification
 about screens (`QCocoaScreen::update`). A new document that is maximized then gets less room than Qt expects, and isn't maximized for Qt. `maximizedComesBack` failed so when it ran behind
 `fullScreenComesBackMaximized`; it only runs before it now, so nothing is fixed. To check: leave a full screen, then open a document that was saved maximized.
-See [gui-framework.md](knowledge/gui-framework.md).
+See [qt-tests.md](knowledge/qt-tests.md#running-wedqttest).
 
 ### Do shipped Mac/Linux builds find CA certificates?
 Conan libcurl uses OpenSSL with `with_ca_bundle=auto` / `with_ca_path=auto`, so the CA path is
@@ -529,12 +519,16 @@ See [wed-network-and-filecache.md](knowledge/wed-network-and-filecache.md#two-we
 From Qt's source, 2026-12-25: if the number of toolbars in `qt/document_panels` (the global prefs, Qt's `saveState()` in Base64) is
 damaged, `QMainWindow::restoreState` counts up to it, which can take very long, when a document is opened. All platforms.
 Way out: delete the line with `document_panels` in the prefs file. Not solved in WED, as it would have to read Qt's private format.
-See [gui-framework.md](knowledge/gui-framework.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
+See [qt-window-layer.md](knowledge/qt-window-layer.md#qt-panels-xwinpanelsqtcpp-xwinpanelstripqtcpp-gui_qtfocusqth).
 
 ### Break Apart drops the facades of an `.agp` without a word
 From source, 2026-12-29: `replace_all_obj_in_agp` (`src/WEDWindows/WED_GroupCommands.cpp`) makes objects only, from the first tile. Facades (`FAC`, `FAC_WALLS`) and further tiles are gone after "Break Apart", and the alert
 doesn't say so. Missing objects are handled since 2026-12-29 (decision 220).
 `wed_break_apart_special_agps` there is only called in an `#if 0`. Whoever turns that on: it needs the condition of decision 221 too (`agp->missing.empty()`), else it loses objects.
+
+### An `.agp` without objects has a height of -999 m
+From source, 2027-01-01: `setup_tile` (`src/WEDCore/WED_ResourceMgr.cpp`) starts the box at 999 and -999, and only objects change the height. So a tile with only a picture or facades counts as 2 km large in the library
+preview, which then shows it tiny, with "max h=-999.0m", and as visible from 1 km away on the map. Likely fix direction: start the height at 0, as the tile lies on the ground.
 
 ### All but the last tile of an `.agp` are moved and turned twice
 From source, 2026-12-25: `WED_ResourceMgr::GetAGP` calls `setup_tile` for a finished tile when the next `TILE` begins, and at the end for all tiles again. So the anchor is subtracted twice and `ROTATION`
@@ -565,14 +559,29 @@ At a font DPI of 140 and more a combo box that is as wide as it asks for ends it
 Only with `QT_ENABLE_HIGHDPI_SCALING=0`. Otherwise Qt turns the DPI, `QT_FONT_DPI` too, into a scale, and styles always see 96.
 Cause: Fusion's `sizeFromContents` counts 14 pixels per 96 DPI for the arrow and its `subControlRect` takes 19. The rest that is fixed makes up for it at first. Fusion alone cuts the text there too, but by a few pixels and without the "…" of `XQtStyle`.
 Fix: a `sizeFromContents` in `XQtStyle` that makes combo boxes wide enough.
-See [gui-framework.md](knowledge/gui-framework.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth).
+See [qt-window-layer.md](knowledge/qt-window-layer.md#modeless-qt-dialogs-wed_showdialog-in-wed_dialogutilsqth).
 
 ### Large documents: each redraw of the map walks all objects three times
 Measured with 50 000 objects, 2026-12-27: a click, or anything else that redraws the window, takes about 50 ms, of which 95 % is `WED_Map::Draw`.
 `DrawVisFor` and `DrawStrFor` (`src/WEDMap/WED_Map.cpp`) walk the whole tree for each layer that wants it, so three times, and half of the time is
 `dynamic_cast`. Culling only comes at each object. With Los Angeles from the Gateway (72 251 objects, 2026-12-31) selecting 22 386 of them takes
-0.43 to 0.50 s of CPU, all with the map, and 0.64 to 0.75 s in the WED with six tables.
+0.43 to 0.50 s of CPU, all with the map, and 0.64 to 0.75 s in the WED before the port to Qt.
+With the tool for taxi routes chosen, each command there also costs 6 to 8 ms for the options, as their lists of runways walk the whole airport (`WED_CreateEdgeTool::GetNthPropertyDict`). With any other tool it is below 0.3 ms.
 See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
+
+### ObjView and XGrinder have no release build that works
+`.github/workflows/build_xptools.yml`, for branches `xpt_*_release`, uses `msvc\XPTools.sln`, `SceneryTools.xcodeproj`, a Makefile and the submodule `libs`. None of them is in the repo (`.gitmodules` still names `libs`), and they weren't
+before the port to Qt either. `scripts/bundle.sh` looks for the programs in `msvc`, `build/Release` and `build/Linux/release_opt`, which the CMake build doesn't make. So nothing builds these two for users since they use Qt.
+From source, 2026-12-31. Fix: build them in the way of `build_wed.yml`, or delete both files. Then also:
+- the zip needs `src/WEDResources/LICENSES-ThirdParty.txt`, which only `bundle.sh` puts in;
+- `src/XPTools/README.XGrinder` promises "x86_64 or M1" for the Mac, but `conan/profiles/qt-macos` builds only for Apple silicon. An Intel build is a separate one (first line there). Say what the zip really has.
+
+### Notarizing with the keychain doesn't notice a failure
+`scripts/notarization.sh`: if `notarytool submit` fails with the keychain profile, the script goes on, staples, and can end without an error. With the API key, as in CI, it stops. Older than the port to Qt.
+From source, 2026-12-31. Fix: check the result in both branches.
+
+### Nothing checks that the licence texts are still those of the linked libraries
+No workflow runs `scripts/list_linked_licenses.py` and `scripts/write_license_notices.py` on a real link map, so `src/WEDResources/LICENSES-ThirdParty.txt` can go stale when a library or a plugin of Qt is added.
 
 ### XGrinder: long converter output overflows the message buffer
 `XGrinder_ShowMessage` (`src/UI/XGrinderApp.cpp:144`, `vsprintf` at `:149`) writes into `gCurMessage`, 1024 bytes
@@ -580,7 +589,7 @@ See [wed-map-and-tce.md](knowledge/wed-map-and-tce.md).
 failed, and before that the whole command line (`:325`), so a long error text or very long paths overwrite the memory behind
 it. From source, 2026-12-24; not reproduced. All platforms. Fix: `vsnprintf`, or a `std::string`.
 Priority not set; filed low.
-See [gui-framework.md](knowledge/gui-framework.md#xgrinder-and-objview-xwintoolsqtcpp).
+See [qt-window-layer.md](knowledge/qt-window-layer.md#xgrinder-and-objview-xwintoolsqtcpp).
 
 ### XGrinder: two converters with the same option names get every option twice
 `grind_file` (`src/XPTools/XGrinderShell.cpp:382-394`) collects the enabled options of all menus by token, not only those of

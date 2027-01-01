@@ -87,11 +87,11 @@
 			};
 			Picture p = w.Capture();
 			// macOS without a graphics card, as in CI: in a new window the clear arrives, but what is drawn after it is missing in the first picture
-			// or the first two, without an error. No user has that renderer. On all others the first picture must be right, and there at the later scales.
+			// or the first few (more than four were seen), without an error. No user has that renderer. On all others the first picture must be right, and there at the later scales.
 			w.SetGLContext();
 			const bool drops = !strcmp((const char *) glGetString(GL_RENDERER), "Apple Software Renderer");
 			int more = 0;
-			for (; drops && s == 0 && more < 3 && !good(p); ++more) p = w.Capture();
+			for (; drops && s == 0 && more < 20 && !good(p); ++more) p = w.Capture();
 			if (more) fprintf(stderr, "DROPS  : %d more pictures until one was %s\n", more, good(p) ? "right" : "given up");
 			QCOMPARE(QSize(p.w, p.h), QSize(400, 300));
 			if (!good(p)) bad += QString("scale %1: %2; again: %3\n   ").arg(s).arg(Colors(p), Colors(w.Capture()));
@@ -1465,8 +1465,11 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		QTest::addColumn<bool>("wide");						// the user's panels, made on a larger screen. Else there is no layout yet.
 		QTest::addColumn<QString>("does");
 		for (bool wide : { false, true })
-			for (const char * does : { "nothing", "resizes the window", "closes the library at once", "closes the library", "moves the preview" })
+			for (const char * does : { "nothing", "resizes the window", "resizes the window before a layout", "looks at the texture", "closes the library at once",
+									 "closes the library", "moves the preview" })
 				QTest::addRow("%s, %s", wide ? "wide" : "first start", does) << wide << does;
+		for (const char * does : { "clicks while Qt has its copy", "drags the preview while Qt has its copy" })
+			QTest::addRow("wide, %s", does) << true << does;
 	}
 	void RunningWEDTests::onlyTheUsersLayoutIsStored()						// not what the system makes of the panels when it maximizes the window
 	{
@@ -1498,6 +1501,11 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		mStart->OpenPackage(doc.name);
 		string package;
 		WED_StartWindow::GetNthOpenDocument(0, doc.d, doc.w, package);
+		// Qt keeps a copy of a layout that is too wide, until a timer runs out. Each layout puts the panels back to it (decision 476).
+		struct NoTimer : QObject { bool eventFilter(QObject *, QEvent * e) override { return e->type() == QEvent::Timer; } } no_timer;
+		QMainWindowLayout * qt = static_cast<QMainWindowLayout *>(ImplOf(doc.w)->layout());
+		const bool keeps = does.endsWith("while Qt has its copy");
+		if (keeps) qt->installEventFilter(&no_timer);
 		if (does == "closes the library at once") Panels(doc).library->close();
 		QTRY_VERIFY(fills());
 		QTest::qWait(300);
@@ -1505,9 +1513,35 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 			const Panels p(doc);
 			if (wide && p.library->isVisible()) VERIFY_PLACES(p.AllInside() && p.library->width() < library);
 			if (does == "closes the library") p.library->close();
-			if (does == "moves the preview") p.im->addDockWidget(Qt::RightDockWidgetArea, p.preview);
-			if (does == "resizes the window")
+			if (does == "moves the preview")
 			{
+				QTRY_VERIFY(!qt->restoredState);				// Qt would crash: this call deletes what the copy points to. A drag doesn't go this way.
+				p.im->addDockWidget(Qt::RightDockWidgetArea, p.preview);
+			}
+			if (keeps)
+			{
+				QVERIFY(qt->restoredState);
+				const Mover user{ p };
+				const QString before = p.Places();
+				p.library->updateGeometry();					// a layout waits too, and the press does it
+				user.Mouse(QEvent::MouseButtonPress, user.Title(p.preview));
+				user.Mouse(QEvent::MouseButtonRelease, user.Title(p.preview));
+				QVERIFY(!qt->restoredState);
+				QCOMPARE(p.Places(), before);
+				if (does.startsWith("drags"))
+				{
+					user.Move(p.preview, user.Spot(p.preview, p.properties, "right"));
+					p.im->layout()->invalidate();
+				}
+			}
+			if (does == "looks at the texture")							// on Linux its editor needs more height than the table, so the panel's least size grows
+			{
+				p.properties->findChild<QTabBar *>("mode")->setCurrentIndex(tab_Texture);
+				QTRY_VERIFY(ranges::any_of(p.properties->findChildren<QWidget *>(), [](QWidget * w) { return dynamic_cast<WED_TextureEditor *>(w) && w->isVisible(); }));
+			}
+			if (does.startsWith("resizes the window"))
+			{
+				if (does.endsWith("before a layout")) p.im->layout()->invalidate();		// as anything in a panel does that wants another size
 				doc.w->Resize(1000, 560);
 				QTRY_VERIFY(!p.im->isMaximized() && p.im->QWidget::width() == 1000);
 			}
@@ -1515,7 +1549,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		}
 		CloseAll();
 		const string stored = GUI_GetPrefString("qt", "document_panels", "");
-		if (does == "nothing" || does == "resizes the window")
+		if (does == "nothing" || does.startsWith("resizes the window") || does == "looks at the texture" || does.startsWith("clicks"))
 		{
 			QCOMPARE(stored, layout);
 			return;
@@ -1524,7 +1558,7 @@ static bool	AreBeside(const QDockWidget * left, const QDockWidget * right)
 		doc = NewDoc();
 		QTRY_VERIFY(fills());
 		const Panels p(doc);
-		if (does == "moves the preview")	VERIFY_PLACES(p.library->isVisible() && p.im->dockWidgetArea(p.preview) == Qt::RightDockWidgetArea);
+		if (does == "moves the preview" || keeps)	VERIFY_PLACES(p.library->isVisible() && p.im->dockWidgetArea(p.preview) == Qt::RightDockWidgetArea);
 		else								VERIFY_PLACES(!p.library->isVisible() && p.preview->isVisible());
 	}
 

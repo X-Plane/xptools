@@ -4892,9 +4892,6 @@ struct Blinking : QProxyStyle {
 		RUNWAYS(doc);
 		SelectThings(doc, { "09/27", "04/22" });
 		PropertyPanel p(doc);
-		PANEL(p);
-		p.table->setFocus();
-		QTRY_VERIFY(p.table->hasFocus());
 		const char * const names[] = { "09/27", "04/22" };
 		for (bool scrolled : { false, true })
 			for (int n = 0; n < 2; ++n)
@@ -4910,6 +4907,9 @@ struct Blinking : QProxyStyle {
 					p.table->scrollToBottom();
 					QVERIFY(!p.table->viewport()->rect().intersects(cell()));
 				}
+				PANEL(p);											// each time, as the start window can become active late
+				p.table->setFocus();
+				QTRY_VERIFY(p.table->hasFocus());
 				QCOMPARE(NewSteps(doc, [&]
 				{
 					QVERIFY(WithMenu([&]

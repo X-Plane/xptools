@@ -30,8 +30,8 @@ class	WED_StartWindow;
 	WED_MCPServer - Model Context Protocol server for automated testing and development
 
 	Started only when WED is launched with --mcp or --mcp_port=N.  Speaks MCP's Streamable HTTP transport (JSON-RPC 2.0,
-	one JSON response per POST, no SSE, no sessions) on 127.0.0.1 only, and rejects requests whose Origin header is
-	not localhost, so a web page can't drive WED through the user's browser.
+	one JSON response per POST, no SSE, no sessions) on 127.0.0.1 only, and rejects requests with an
+	Origin header, so no web page can drive WED through the user's browser.
 
 	THREADING: the HTTP server parses requests on its own worker threads.  Every tools/call is queued as a job and run
 	on the main thread by a GUI_Timer, one job at a time, and only at a safe point - see WED_MCPServer.cpp.  The HTTP

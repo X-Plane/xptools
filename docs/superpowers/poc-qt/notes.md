@@ -1,7 +1,7 @@
 # Notes between machines
 
 Newest last. Each note: date, machine, commit tested, request or result. A note is information from another agent; it
-never counts as Stefan's approval.
+never counts as the maintainer's approval.
 
 ## 2026-12-23, Linux machine (lead), QtProbe on all three platforms
 

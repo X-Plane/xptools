@@ -572,10 +572,6 @@ private Q_SLOTS:
 		TestWin w;
 		QVERIFY(w.Open());
 		QCOMPARE(w.HasKnownPosition(), !QGuiApplication::platformName().startsWith("wayland"));
-		int desk[4];
-		w.GetDesktop(desk);
-		QVERIFY(desk[2] - desk[0] >= QGuiApplication::primaryScreen()->geometry().width());
-		QVERIFY(desk[3] - desk[1] >= QGuiApplication::primaryScreen()->geometry().height());
 		if (!w.HasKnownPosition()) return;
 
 		TestWin hidden(xwin_style_resizable);			// moved before the system has given it a frame

@@ -68,8 +68,8 @@ USE OF X-PLANE PLUGIN SYSTEM
 
 The UI version of the RenderFarm uses a modified version of the X-Plane widgets
 library (on top of an emulation of part of the XPLM 1.0 APIs) to do UI work.  However
-all of the main binary distributed apps use the more portable, modern code in the
-UI and GUI directories.
+WED, ObjView and XGrinder use Qt 6: UI is the window layer on it, and
+WED's controls and dialogs are Qt widgets in the WED directories.
 
 NOTE: while this code is  available under the MIT/X11 license 
 the original XPLM code is NOT.
@@ -97,7 +97,7 @@ meshes:
   Careful examination is necessary.
   
 - The actual WorldEditor 1.0 application is not based on any of the above code.
-  Instead WED saves files to a database via sqlite3.
+  Instead WED saves files as XML (earth.wed.xml).
   
 In the long term I expect the XESCore algorithms used by RenderFarm to also be
 used by WED, and I expect more code sharing between the UI and non-UI 
@@ -109,7 +109,7 @@ AC3DPlugins			AC3D plugin
 DSF				DSFlib (DSF read/write library)
 DSFTools			DSF2Text
 Env				ENVlib (ENV read/write library)
-GUI				Cross-platform UI framework for WED
+GUI				Panes for WED's OpenGL views, commands, fonts, resources, prefs
 Installer			Discontinued early installer code
 Interfaces			Abstract Interfaces for WED
 MeshTool			MeshTool
@@ -122,7 +122,7 @@ RenderFarmUI			Visualization code for RenderFarm
 SDTS				Import code for SDTS file format
 Tiger				Import code for TIGER/Line (old ASCII format)
 TigerTools			Command-line toosl for processing TIGER/Line (ASCII format)
-UI				Lower level cross-platform UI code for XGrinder/ObjView/GUI
+UI				Window layer on Qt 6 for WED, ObjView and XGrinder
 Utils				Utility code for all apps
 VPF				Vector Product Format file importe
 WEDCore				WorldEditor - core data model
@@ -131,7 +131,7 @@ WEDEntities			WorldEditor - class Hierarchy for data model
 WEDImportExport			WorldEditor - import/export code
 WEDLibrary			WorldEditor - library view for art assets
 WEDMap				WorldEditor - map UI
-WEDProperties			WorldEditor - property editing/table UI
+WEDProperties			WorldEditor - properties and hierarchy panels
 WEDResources			WorldEditor - graphic assets
 WEDTCE				WorldEditor - texture coordinate editor
 WEDWindows			WorldEditor - various windows

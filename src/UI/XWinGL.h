@@ -41,7 +41,6 @@ public:
 	virtual					~XWinGL();
 
 			void			SetGLContext(void);
-			void			SwapBuffer(void);
 			float			GetPixelScale(void) const;						// Device pixels per window unit
 			void			SetPixelScaleForTest(float s);					// Draw as on a screen with this scale; 0 = the real one
 

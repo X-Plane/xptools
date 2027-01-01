@@ -1,6 +1,7 @@
 // Tests of WED: import and export, and the files that both read. How they are started: WEDQtTest.cpp
 
 #include "WEDQtTest.h"
+#include "XObjReadWrite.h"
 
 	void RunningWEDTests::aptImport()
 	{
@@ -1384,6 +1385,37 @@
 		QVERIFY(gone.open(QIODevice::WriteOnly) && gone.write(GOOD_OBJ) > 0);
 		gone.close();
 		QTRY_COMPARE(count(), found + 1);
+	}
+
+	void RunningWEDTests::objectWithoutTriangles()							// as X-Plane's light3_upwash.obj. Its box used to be what was in the memory
+	{
+		ExtraLibrary lib({ { "library.txt", "A\n800\nLIBRARY\nEXPORT lib/test/yard.agp yard.agp\nEXPORT lib/test/light.obj light.obj\n" },
+			{ "yard.agp", "A\n1000\nAG_POINT\n\nTEXTURE x.png\nOBJECT light.obj\nTILE 0 0 8 6\nOBJ_DRAPED 4 3 0 0 0 0\n" },
+			{ "light.obj", "A\n800\nOBJ\n\nPOINT_COUNTS 0 0 0 0\nLIGHT_NAMED airplane_landing 0 5 0\n" } });
+		XObj8 read;
+		for (float * side : { read.xyz_min, read.xyz_max }) std::fill(side, side + 3, 1e28f);
+		QVERIFY(XObj8Read(lib.dir.filePath("light.obj").toStdString().c_str(), read));
+		for (const float * side : { read.xyz_min, read.xyz_max })
+			for (int n = 0; n < 3; ++n) QCOMPARE(side[n], 0.0f);
+
+		Doc doc = NewDoc();
+		const agp_t * agp;
+		QVERIFY(WED_GetResourceMgr(doc.d)->GetAGP("lib/test/yard.agp", agp));
+		const agp_t::tile_t& tile = agp->tiles.at(0);
+		QCOMPARE(tile.objs.size(), size_t(1));
+		QVERIFY(tile.xyz_max[0] - tile.xyz_min[0] == 8 && tile.xyz_max[1] == 0 && tile.xyz_min[1] == 0 && tile.xyz_max[2] - tile.xyz_min[2] == 6);
+		const WED_ObjPlacement * light = AddObject(doc, "lib/test/light.obj");
+		QVERIFY(light->GetVisibleMeters() == 0 && light->GetVisibleDeg() == 0);
+		QVERIFY(light->Cull(Bbox2(-1, -1, 1, 1)));			// so it can be seen and selected
+		Library library(doc);
+		library.packs->setCurrentText("All Libraries");
+		library.list->expandAll();
+		Preview preview(doc);
+		for (const char * name : { "light.obj", "yard.agp" })
+		{
+			library.Pick(name);
+			QVERIFY2(preview.info->text().contains("max h=0.0"), qPrintable(preview.info->text()));
+		}
 	}
 
 	void RunningWEDTests::sizeOfObjectThatComesLater_data()

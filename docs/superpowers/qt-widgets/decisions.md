@@ -536,12 +536,12 @@ The plan of part 7 wanted its decisions from number 30 on. That number was taken
 - **Not included:** the text below the library preview, which is set for each selection, and sizes that a window takes from the font when it is made.
 - **Reverse:** `RedrawAll` in `WED_SettingsDialog.qt.cpp`.
 
-## 53. The font size is called "Font size of map and tables" (2026-12-25, part 5)
+## 53. The font size is called "Font size of map and previews" (2026-12-25, part 5)
 
 - **Question:** Qt's widgets take the text size of the system. What does WED's own setting mean now?
 - **Options:** use it for the widgets too; leave it to WED's own drawing and say so.
 - **Choice:** the second one.
-- **Reason:** the system's size is what users set for all programs. The setting covers less with each part.
+- **Reason:** the system's size is what users set for all programs. The setting covers less with each part. The label was "Font size of map and tables" until the last tables became Qt's.
 - **Reverse:** the label in `WED_SettingsDialog.qt.cpp`; `QApplication::setFont` for the other way.
 
 ## 54. The list of packages behaves as Qt's lists do (2026-12-25, part 5)
@@ -788,7 +788,7 @@ Changed 2026-12-29: decisions 206 and 207. Files that WED couldn't read, and fil
 
 ## 73. An export that fails says so (2026-12-26, part 6, Task 8b)
 
-- **"Export Scenery Pack" stops where it used to go on.** If an orthophoto can't be converted, WED said "aborting DSF Export" and then went on without it. Now it stops there, as Ben wanted on 2026-09-25.
+- **"Export Scenery Pack" stops where it used to go on.** If an orthophoto can't be converted, WED said "aborting DSF Export" and then went on without it. Now it stops there, as was asked for on 2026-09-25.
   The files from the export before stay, `apt.dat` too.
 - **A terrain without a visible orthophoto, or with an elevation file that can't be read, stops the export too.** Until now it was left out without a word, or exported empty or with holes if the map or a forest
   had read the file before. That includes files that break off in the middle and kinds of numbers that WED doesn't know (complex or undefined ones).
@@ -828,7 +828,7 @@ Changed 2026-12-29: decisions 206 and 207. Files that WED couldn't read, and fil
 ## 75. Warnings don't hold back an export, and the list says so (2026-12-26, part 6, Task 10)
 
 - **Question:** the old list had a button "Waive warnings & proceed", but the export had already run when the user saw it. And after errors the button should have said "Cancel Export", but it said "Dismiss" (both were in the bug list; on
-  2026-09-25 Ben wanted the export to wait, or other words).
+  2026-09-25 the wish was that the export waits, or other words).
 - **Options:** the list waits and the export goes on when the user agrees; a question before each export with warnings; no such button, and the list says what happened.
 - **Choice:** the third. The line above the list begins with "Nothing was exported: fix the errors first." or "These are only warnings. They don't stop the export.", and there is only "Close".
 - **Reason:** the first cuts `WED_DoExportPack` and `WED_DoExportApt` in two, with the global export target between the halves, and MCP can't answer it. The second costs everyone a click each time, as nearly every
@@ -1037,6 +1037,7 @@ The plan of part 8 wanted its decisions from number 75 on. Those numbers were ta
 
 - **Question:** in many programs a double-click opens a folder. Qt's tree edits the name if it can be edited, and opens the folder only if not.
 - **Choice:** as Qt has it. The old pane also edited with the mouse. The triangle and the keys Left and Right open and close.
+- **With several folders selected,** Left and Right open and close only the current one. That is Qt's default; the old table took all selected ones.
 - **Also:** F2 after a click on the lock or the eye edits the name of that row. A second slow click no longer does, and Return only on the Mac. Taxi signs, and taxi routes on a runway, can't be renamed here.
 - **Reverse:** `setEditTriggers` in `WED_HierarchyPanel.qt.cpp`.
 
@@ -2622,7 +2623,34 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - **Choice:** it goes too, or it would look as if it did something. A branch that still calls `FocusChain(1)` doesn't compile after a merge: write `FocusChain()`.
 - **Reverse:** `GUI_Commander.h` and its callers.
 
-## 460. WEDQtTest.cpp is split by area, its two classes stay whole (2026-12-31, part 11, task 6, step 1)
+## 470. A road without sidewalks says so in the list (2026-12-31, fixes after the last review)
+
+- **Question:** X-Plane's road files name such a type "local/wet" or "hwy_4/city/wet". The old selector showed "<no sidewalk>" for the last part, the new list showed the raw name. Which?
+- **Choice:** the explanation, in the list, in the table and in the option of the road tool: "local <no sidewalk>", "hwy_4/city <no sidewalk>". Only the text: the document keeps the number of the type.
+- **Reverse:** `RoadLabel` in `WED_PropertyEdit.cpp`.
+
+## 460. The MCP server serves no request with an `Origin` (2026-12-31, part 11, repairs from review C)
+
+- **Question:** a web page from a server on this computer could use the MCP server. Ask for `Content-Type: application/json`, which a page can't send without asking first, or refuse each request with an `Origin`?
+- **Choice:** refuse each `Origin`. It is less code than before, and it also stops a page with DNS rebinding, which may send any `Content-Type`. Browsers send `Origin` with every POST, and GET and DELETE do nothing here.
+  Claude Code 2.1.358 and `wed_mcp.py` send none (looked at with a server that prints the headers). A check of `Host` would add nothing.
+- **Cost:** a client that runs in a browser gets 403.
+- **Reverse:** `origin_ok` in `WED_MCPServer.cpp`.
+
+## 461. The MCP server catches only what jsoncpp throws (2026-12-31, part 11, repairs from review C)
+
+- **Question:** a value of a wrong type in an argument ended WED. Catch that, or every `std::exception`?
+- **Choice:** only `Json::Exception`. A failed assert throws a `std::exception` too. After one nobody knows what state the document is in, and WED ends then in a menu command too.
+- **Reverse:** the `catch` in `WED_MCPServer::RunTool`.
+
+## 462. Tools that can write a file are never announced as read-only (2026-12-31, part 11, repairs from review C)
+
+- **Question:** `dump_document` and `capture_screenshot` write a file only with a `path`. MCP has one hint for a tool, none for a call.
+- **Choice:** not read-only, and destructive, as `export_apt`: a client that lets read-only tools run without asking would else let them replace any file. So a client can ask for each screenshot, too.
+  `validate` stays read-only. It writes only its report, always at the same place in the package.
+- **Reverse:** the two flags in `WED_MCP_RegisterDocTools` and `WED_MCP_RegisterMapTools`. Without the question for each picture: a tool of its own for writing the file.
+
+## 463. WEDQtTest.cpp is split by area, its two classes stay whole (2026-12-31, part 11, task 6, step 1)
 
 - **Question:** a class of tests for each file, or the two classes that there are, with the code of their tests in several files?
 - **Choice:** the two classes. Tests of one area are not together in the order of a run, and that order matters (`test-costs.md`, part A). `WEDQtTest.h` declares all tests in that order, and `WEDQtTest_*.cpp` have their code. So the
@@ -2631,3 +2659,40 @@ Nothing is measured any more, see 360. The tools beside the map keep their width
 - The code in the new files is indented by one tab, as it was in the class: the lines are the same, so `git diff --color-moved` shows what has moved, and `git blame --minimal -C -C` finds who wrote them. Without `--minimal` git gives up, as the old file is too long.
 - Helpers of one area are in its file, all others in `WEDQtTest.h`. What was `static` is `inline` there, so that all files share one `sAlerts`.
 - **Reverse:** the commit.
+
+## 475. What the user has done to the panels is still found by comparing before and after (2027-01-01, part 11, a test that failed now and then)
+
+- **Seen:** on Wayland the layout was sometimes stored after `XWin::Resize` of a maximized window, though the user had changed nothing. That call hides the window, changes its size and shows it again.
+- **Cause:** if something in the window has asked for another size just before (`updateGeometry`), Qt's layout waits for a `LayoutRequest`. What that was in the failed runs we don't know, only that the layout was waiting in each. `QWidget::show` doesn't wait: it lays out the panels at once, for the new size, and sends the `Resize` after that. We looked at the layout
+  only at the `Resize`, saw another one than before, and took it for the user's. On a busy system the `LayoutRequest` is late more often: 43 of 240 with eight at once and eight busy processes beside them.
+- **Choice:** `XWinQtImpl::ShowWindow` looks before `show()` and takes over what it finds after it, if the user had changed nothing until then. It did that already when a window is shown for the first time. What is compared: 495.
+- **Not chosen: follow what the user does, instead of comparing.** Qt has no signal for a dragged separator. `visibilityChanged` also comes when the window is hidden, and `dockLocationChanged` from code as well. So it needs the mouse events of the window, a list
+  of all other ways, and a flag for our own calls. That is more code, and a way that is forgotten loses a layout of the user, where comparing at worst stores one too many.
+- **What users notice:** nothing. WED calls `XWin::Resize` for a document window only in its constructor, before it is shown. The window of the 3D preview has no panels.
+- **Reverse:** `untouched` in `XWinQtImpl::ShowWindow`.
+
+## 476. Qt forgets its copy of a layout at the first press of the mouse (2027-01-01, part 11, a crash in a test)
+
+- **Seen:** `onlyTheUsersLayoutIsStored(wide, moves the preview)` crashed now and then on the Mac, and once on Wayland, on busy systems.
+- **Qt's fault (6.12.1):** if a stored layout is too wide for a window that is to be maximized, Qt keeps a copy of it, `QMainWindowLayout::restoredState`, until 150 ms after the last layout. Each layout in that time puts the panels back to it. What it points to can be gone by then:
+  - `addDockWidget` for a panel that is docked already deletes its `QLayoutItem`. `takeAt` takes that out of `savedState`, "to prevent crash", but not out of `restoredState`. That is what the test did. Only a program can, and WED doesn't.
+  - A drag keeps the item, but deletes separator widgets. Qt has those only if separators are one pixel wide, as in the Mac's style.
+- **Can a user get there?** On the Mac in principle, with a whole drag within about 150 ms of the last layout. On all systems the drag can be undone by the next layout.
+  - On the Mac: the copy was there in all 46 runs of the test that crashed, and gone in all 114 that passed. Layouts came up to 209 ms after the window filled the screen, so the 300 ms of the test were no safe wait. 84 drags with a real mouse didn't crash, 11 of 11 with events handed straight to Qt did.
+  - On Linux, with the copy kept for ever and freed memory never used again, 24 things that a user or our code does, each with and without tabs and animations: on X11 with separators of one pixel a drag to another place and back crashed 4 of 4, with normal ones nothing did but `addDockWidget`.
+    Closing and showing, the strip, full screen, Restore Frames and closing the document, which all work without a press, didn't crash.
+- **Choice:** before each press, the application's filter has Qt forget the copies in visible windows, in the way `RestoreLayout` does. Then it lays out the window at once: what Qt takes over from the copy has the sizes for a larger window, and a drag would begin with wrong places.
+- **Why not earlier,** as soon as the window has its final size: nothing says which size is the last one, which is why Qt has a timer. Too early, and the panels lose the widths that the copy is for (360).
+- **Price:** if the user presses the mouse before the system has maximized the window, the panels keep the widths that fit the small one.
+- **Reverse:** `ForgetLayoutCopies` in `XWin.qt.cpp`, and `layout_copy`.
+
+## 495. Whether the user has changed the panels is told from what can be seen of them (2027-01-01, layout of the panels)
+
+- **Question:** the layout is stored only if the user has changed it (174, 360). That was found by comparing (475) Qt's `saveState`, which also has the least size of each panel in it. The first look at the Texture tab makes that of the properties 14 points higher.
+  Nothing moves, but WED stored the layout. From a small window the next documents then got its narrow panels: at 800 the library has 139 and the properties 317, instead of 300 and 478.
+- **Choice:** compare for each panel its side, its place and size, whether it is closed or floats, and the order of the tabs. What is stored is still Qt's `saveState`.
+- **Not chosen:** a fixed least size for each panel. Qt takes it from the widget in the panel, and one that is set there can't be squeezed any more in a low window.
+- **Left:** if the properties are at their least height, a look at the Texture tab really moves the separator by up to 14 points, and that is still stored. By reading, it needs a window less than about 300 high,
+  or a layout of the user's with the properties that low.
+- **Who notices:** nobody, except that narrow panels no longer come from nowhere.
+- **Reverse:** `XWinQtImpl::PanelPlaces`.

@@ -432,7 +432,7 @@ set (WED_SOURCES
 	src/GUI/GUI_Window.h
 	src/GUI/GUI_Pane.cpp
 	src/GUI/GUI_Pane.h
-	src/GUI/GUI_Help.cpp
+	src/GUI/GUI_Help.qt.cpp
 	src/GUI/GUI_Help.h
 	src/GUI/GUI_Clipboard.qt.cpp
 	src/GUI/GUI_Clipboard.h

@@ -1,6 +1,6 @@
 # Working on tasks in parallel (2026-12-23)
 
-Stefan asked to spread the tasks over the machines, because the Linux one is slow. The Linux session coordinates and has every
+The maintainer asked to spread the tasks over the machines, because the Linux one is slow. The Linux session coordinates and has every
 task reviewed. These rules add to the plan and win where they differ.
 
 ## Who does what

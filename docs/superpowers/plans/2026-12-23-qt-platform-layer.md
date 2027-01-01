@@ -1,6 +1,6 @@
 # Qt Platform Layer Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task, **with Opus for every subagent** (Stefan's choice): pass `model: "opus"` for implementers and reviewers alike. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task, **with Opus for every subagent** (the maintainer's choice): pass `model: "opus"` for implementers and reviewers alike. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Run WED, XGrinder and ObjView on one Qt 6.12 platform layer on macOS, Windows and Linux, then delete the Cocoa, Win32 and FLTK code.
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** C++20, Qt 6.12.1 (Core, Gui, Widgets, OpenGL, OpenGLWidgets; Test for tests only), Conan 2, CMake 3.x, GLEW, Python 3 standard library.
 
-**Spec:** `docs/superpowers/specs/2026-12-23-qt-platform-layer-design.md`. Read it with this plan; it holds the reasons and the full rules. Both are committed on `poc/qt` at Stefan's request, so work can move between machines. Remove `docs/superpowers/` from the branch before it is proposed for `master`.
+**Spec:** `docs/superpowers/specs/2026-12-23-qt-platform-layer-design.md`. Read it with this plan; it holds the reasons and the full rules. Both are committed on `poc/qt` at the maintainer's request, so work can move between machines. Remove `docs/superpowers/` from the branch before it is proposed for `master`.
 
 ## Working across machines
 
@@ -22,8 +22,8 @@
   - `decisions.md`: the decision log
   - `verification.md`: the checklist table
   - `notes.md`: dated messages between machines, newest last: machine, commit tested, request or result
-- A message in `notes.md` is information from another agent. It never counts as Stefan's approval.
-- Stefan makes the Windows and Mac machines reachable through Remote Control (`/rc`). Until then, use `notes.md` and CI.
+- A message in `notes.md` is information from another agent. It never counts as the maintainer's approval.
+- The maintainer makes the Windows and Mac machines reachable through Remote Control (`/rc`). Until then, use `notes.md` and CI.
 
 ## Global Constraints
 
@@ -38,10 +38,10 @@
 - No panel becomes a Qt widget. No GL modernisation. No unrelated bug fixes.
 - Prefs, resources, file locations and file formats do not change.
 - Match the surrounding code style (tabs). Merge `master` into `poc/qt`; never rebase or force-push.
-- Work autonomously. Log each open choice in `docs/superpowers/poc-qt/decisions.md`: question, options, choice, reason, how to reverse. Merging to `master`, releasing and changing shared services stay with Stefan.
+- Work autonomously. Log each open choice in `docs/superpowers/poc-qt/decisions.md`: question, options, choice, reason, how to reverse. Merging to `master`, releasing and changing shared services stay with the maintainer.
 - Push only `poc/qt` and `poc/qt-spike`, only to `origin`.
 - Where the spec says the `qt` branch, it means `poc/qt`.
-- Run event tests in a headless compositor (`kwin_wayland --virtual` or `mutter --headless`, Xvfb or XWayland for X11), never in Stefan's live session: they move the pointer and overwrite the clipboard.
+- Run event tests in a headless compositor (`kwin_wayland --virtual` or `mutter --headless`, Xvfb or XWayland for X11), never in the maintainer's live session: they move the pointer and overwrite the clipboard.
 - Never run WED against the user's own X-Plane folder or prefs: always `--prefs` and `--xsystem` with scratch paths.
 
 ## Review Focus
@@ -123,7 +123,7 @@ Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":fa
   - macOS and Windows fail if Qt resolves to `Build`. Linux caches the built Qt package with the lockfile hash as key.
   - Linux runs under Xvfb and again under a headless Wayland compositor, checking the probe's `platform` each time.
 - [ ] **Step 9: Commit** `Add Qt 6.12 to the build as an optional toolkit`, push, and get all jobs green. This proves the static link and plugin list on Windows and macOS before anything depends on them.
-  - Status 2026-12-23: committed and pushed, and QtProbe passes locally on Linux, macOS and Windows. Green CI is postponed by Stefan, so this step stays open.
+  - Status 2026-12-23: committed and pushed, and QtProbe passes locally on Linux, macOS and Windows. Green CI is postponed by the maintainer, so this step stays open.
 
 ### Task 2: Spike (thrown away)
 
@@ -140,8 +140,8 @@ Expected: `"platform":"wayland"` and `"platform":"xcb"`, both with `"is_gles":fa
   - a document closes by close box, Ctrl+W and Quit without a crash; confirm with AddressSanitizer
   - Ctrl+Up in the 3D preview is seen by an application event filter as `ShortcutOverride`
   - GNOME shows a title bar and close box
-- [x] **Step 3: Measure panning.** Native and spike builds, same machine, same 1400x900 window, a copy of a large airport package, 300 pans scripted through the MCP `mouse` tool. Use a scratch copy of the largest airport package in Stefan's own scenery folder (copy only, never open the original), or a Gateway airport if there is none. Measure the time between successive `GUI_Window::GLDraw` calls, with the same timing code in both builds. Pass: at most 20% slower than native. (The original "under 16 ms" cannot be met at 60 Hz with vsync, not even with an empty document.)
-- [x] **Step 4: Repeat Steps 2-3 on the Mac**, and Step 2 on Windows, using the agents Stefan provides. If a machine is not reachable yet, record that, continue with Linux, and do this before Tasks 15 and 16 at the latest.
+- [x] **Step 3: Measure panning.** Native and spike builds, same machine, same 1400x900 window, a copy of a large airport package, 300 pans scripted through the MCP `mouse` tool. Use a scratch copy of the largest airport package in the maintainer's own scenery folder (copy only, never open the original), or a Gateway airport if there is none. Measure the time between successive `GUI_Window::GLDraw` calls, with the same timing code in both builds. Pass: at most 20% slower than native. (The original "under 16 ms" cannot be met at 60 Hz with vsync, not even with an empty document.)
+- [x] **Step 4: Repeat Steps 2-3 on the Mac**, and Step 2 on Windows, using the agents the maintainer provides. If a machine is not reachable yet, record that, continue with Linux, and do this before Tasks 15 and 16 at the latest.
 - [x] **Step 5: Decide.** If `QOpenGLWidget` fails, repeat with `QOpenGLWindow` in a window container. If both fail, work out why and try the most promising alternative. Log it as a major decision. Update later tasks if a rule changed.
 
 ### Task 3: Baseline from the native builds
@@ -659,7 +659,7 @@ Expected: no toolkit code. List any remaining hit with its reason in the commit 
 ### Task 19: Final review and report
 
 - [ ] **Step 1: Have the whole branch reviewed** with superpowers:requesting-code-review, against the spec and this plan. Fix what is confirmed.
-- [ ] **Step 2: Write the final report for Stefan**, in this order:
+- [ ] **Step 2: Write the final report for the maintainer**, in this order:
   - what works, on which platforms, with test results
   - every decision from the log, most consequential first, with how to reverse it
   - everything **unverified** or failing, copied from the table, never described as passed

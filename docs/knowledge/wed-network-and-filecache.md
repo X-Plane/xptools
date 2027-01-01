@@ -27,7 +27,7 @@ would fail at link time until the other `.cpp` files are added. The hooks in `WE
 `WED_MapPane` (`WED_NWInfoLayer`), `WED_DocumentWindow` and `WED_Menus` ("Toggle LiveMode", with a
 menu-index shift in the 3D Preview submenu) are all compiled out. **Don't count this code when you judge what
 a change affects, and don't "fix" it as part of unrelated work.** The last real development was in 2012.
-**Keep it (Ben, 2026-09-25).** Its absence from `cmake/WED.cmake` may be an oversight from the CMake
+**Keep it (maintainer, 2026-09-25).** Its absence from `cmake/WED.cmake` may be an oversight from the CMake
 migration rather than a decision; confirm with the original author (the code was added in `9ec2a3a96`, 2012)
 before deleting or re-enabling anything. Tracked on [the punch list](../bug-punch-list.md).
 
@@ -81,7 +81,7 @@ ThreadSanitizer reported each result that was read.) Rules that follow from this
 - Don't touch any WED object, `gFileCache`, or GUI from curl callbacks. The worker only touches its own
   `curl_http_get_file`, the destination vector, and `gLogFile`.
 - Don't add locks around the buffer.
-- After a change here run the tests of the downloads with ThreadSanitizer: [gui-framework.md](gui-framework.md#sanitizers).
+- After a change here run the tests of the downloads with ThreadSanitizer: [qt-tests.md](qt-tests.md#sanitizers).
 
 There are **no callbacks to the main thread**. Every consumer polls.
 
@@ -155,7 +155,7 @@ If a cached file is older than its domain's max age, `request_file` deletes the 
 starts a new download. The old file stays on disk and is overwritten on success. If that download fails, the
 client gets `cache_status_error` followed by `cache_status_cooling`, **not** the stale file. An offline user
 loses the metadata CSV and CIFP data a day after the last successful fetch. **This is the intended
-policy (Ben, 2026-09-25):** stale Gateway data is worse than none — don't add a stale fallback.
+policy (maintainer, 2026-09-25):** stale Gateway data is worse than none — don't add a stale fallback.
 
 ### Cache identity is `folder_prefix` + URL basename
 
@@ -192,7 +192,7 @@ Only `available`, `downloading` and `error` are handled consistently. **`cache_s
 differently by each caller**, so check it when you touch any of these:
 - **`WED_Download` handles all of them; use it for new dialogs.** The metadata update, the Gateway import and the upload do. It shows the reason and the countdown, and goes on asking, so the
   cache starts the next try. It takes "available" with an error text as a failure and doesn't ask again. After `error` *or* a first
-  answer of `cooling`, from an earlier failure, it calls `failed`. Each failure is in the log with its address. See [gui-framework.md](gui-framework.md#dialogs-about-one-document-wed_docdialog-wed_download).
+  answer of `cooling`, from an earlier failure, it calls `failed`. Each failure is in the log with its address. See [qt-window-layer.md](qt-window-layer.md#dialogs-about-one-document-wed_docdialog-wed_download).
 - `WED_SlippyMap` keeps one request in flight at a time (`m_cache_request`). On error it records
   `m_cache[res.out_path] = 0`, but `out_path` is `""` on error, so the failed tile isn't marked and gets
   requested again next frame. That request comes back as cooling, which the slippy map ignores, so it polls
@@ -222,7 +222,7 @@ entirely from how Conan builds libcurl (`conanfile.py`, `libcurl/8.15.0`):
 - **Mac and Linux:** the Conan recipe defaults. On this dev machine the macOS package is built with
   `with_ssl=openssl`, `with_ca_bundle=auto`, `with_ca_path=auto` (curl 8.15 removed Secure Transport). With
   `auto`, the CA bundle path is found **on the build machine** and compiled into the binary. On Linux that
-  path may not exist on a user's distro. [Needs Runtime] Nobody knows (asked Ben, 2026-09-25) where release
+  path may not exist on a user's distro. [Needs Runtime] Nobody knows (asked the maintainer, 2026-09-25) where release
   Linux and Mac builds find CA certificates on users' machines — verification is on [the punch list](../bug-punch-list.md).
 - Self-signed or custom-CA support (`m_cert` → `CURLOPT_CAINFO`) was removed in 614fa888f (2020) when the
   build moved to system curl.
@@ -273,6 +273,6 @@ body, which verbose mode doesn't log. `UTL_http_encode_url` encodes only spaces.
 - [bitmap-texture-and-ddstool.md](bitmap-texture-and-ddstool.md): what happens to a cached tile after it is
   on disk. `WED_SlippyMap` decodes it as PNG with gamma 0 (raw bytes), falls back to JPEG, and tints the
   pixels in place assuming `pad == 0` and bottom-up BGR rows.
-- [gui-framework.md](gui-framework.md): the timers that poll: `WED_Download` for the cache, `WED_GatewayExportDialog` for its upload.
+- [qt-window-layer.md](qt-window-layer.md): the timers that poll: `WED_Download` for the cache, `WED_GatewayExportDialog` for its upload.
 - [utils-platform-and-files.md](utils-platform-and-files.md): `GetCacheFolder()` per platform, and
   `FILE_get_directory_recursive` path building, which the cache's path matching depends on.

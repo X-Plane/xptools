@@ -11,6 +11,7 @@ The X-Plane Scenery Tools are available as source code, as well as binaries. Thi
     - [Generating projects](#generating-projects)
     - [Building from the command line](#building-from-the-command-line)
     - [Building WED with a modified Qt](#building-wed-with-a-modified-qt)
+    - [At an update of Qt](#at-an-update-of-qt)
     - [Build configurations and DEV](#build-configurations-and-dev)
     - [Available tools](#available-tools)
 
@@ -230,6 +231,43 @@ Run everything from the Scenery Tools root directory. The first three steps make
 
 After another change to the patch, repeat steps 4 to 6: the revision is new each time, and Qt is compiled again from the start.
 To go back to the normal Qt, run `git checkout conan/qt.lock` and step 6.
+
+### At an update of Qt
+
+`conanfile.py` and `conan/qt.lock` name the version. No code checks it, so go through this list by hand.
+
+**Private headers and names.** Qt may change them in any version, even without an error from the compiler. `cmake/Qt.cmake` adds their folders, and
+`grep -rnE '<(private|qpa)/' src test` finds the headers:
+
+* `src/UI/XQtApp.qt.cpp`: which window has the keyboard, and telling Qt about it
+* `src/UI/XQtKeys.qt.cpp`: all keys that an event can stand for
+* `src/Utils/PlatformUtils.qt.cpp`: ends a file dialog of the desktop portal. It also knows that Qt's names for requests to the portal begin with "qt"
+* `src/WEDMap/WED_MapFrame.qt.cpp`, no header: finds the button ">>" of a toolbar by its name, `qt_toolbar_ext_button`
+* the tests: `test/qt/ActiveWindow.h`, `test_menus.cpp`, `test_portal.cpp`, `test_xwin.cpp`, `WEDQtTest.h`
+
+**Faults of Qt 6.12.1 that we work around.** Is each still there? If not, take our part out:
+
+* X11: Qt gives EGL a wrong window id, and windows stay black with NVIDIA's driver. `eglGetProcAddress` in `src/UI/XQtPlugins.qt.cpp`, `--wrap` in `cmake/Qt.cmake`. Harmless if left in
+* Linux: some palettes don't follow light and dark. `TakeColorsOfStyle` in `XQtApp.qt.cpp` knows them by copies of Qt's fixed colours (`qkdetheme.cpp`, `qt_fusionPalette`).
+  **If Qt changes those colours, this stops working without a word:** compare them
+* Wayland: the wrong window can keep the focus. `RepairFocus` in `XQtApp.qt.cpp`
+* The portal: Qt waits 25 seconds for one that doesn't answer (`PortalAnswers` in `XQtApp.qt.cpp`), and can miss the answer to a file dialog (`ExecFileDialog` in `PlatformUtils.qt.cpp`)
+* Dropped files are lost if the portal needs more than 10 ms: Qt is built without that part, see `conanfile.py`
+* Stored panel layouts: a crash with a hidden window that is to be maximized, and with a drag soon after it is shown (decision 476). `XWinQtImpl::ForgetLayoutCopy` in `src/UI/XWinPanels.qt.cpp`, used by `RestoreLayout` and by each press (`ForgetLayoutCopies` in
+  `XWin.qt.cpp`). Look whether `QMainWindowLayout::restoredState` still points to what `restoreState`, `takeAt` and a drag delete (items and separator widgets), and whether `splitDockWidget` still calls `applyRestoredState`
+* The second row of a toolbar: a crash when a widget in it is deleted, and widgets that stay hidden. `Widgets::Remove` and `OptionsBar` in `WED_MapFrame.qt.cpp`
+* An OpenGL panel stays black after it was dragged. `mRedraw` in `src/UI/XWinGL.qt.cpp`
+* Windows: a static Qt has the system's DLLs in an order that ends the process too early. `/DELAYLOAD:UIAutomationCore.dll` in `cmake/Qt.cmake`
+
+**Variables that `XQt_Init` sets on Linux,** unless the user has: `QT_QPA_PLATFORM` (Wayland first), `QT_XCB_GL_INTEGRATION` (EGL, as GLEW is built for that), `QT_QPA_PLATFORMTHEME` (file dialogs of the portal)
+and `FONTCONFIG_PATH` (Conan's fontconfig looks in the wrong folder). It takes the first three back after it has made the first OpenGL context, so that programs that WED starts don't get them. That is right as long as Qt reads
+each only once and before that: see `qguiapplication.cpp` and `QXcbConnection::glIntegration`.
+
+**The version by name:** `README.md`, `src/WEDCore/README.WorldEditor`, the licence texts (`scripts/write_license_notices.py`), and above in
+[Building WED with a modified Qt](#building-wed-with-a-modified-qt). The oldest macOS follows from the ready-made Qt: `MIN_MACOS` in `CMakeLists.txt` and
+`conan/profiles/qt-macos`.
+
+Then run all tests on all three systems.
 
 ### Build configurations and DEV
 

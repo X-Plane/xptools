@@ -36,8 +36,8 @@ compiled into every build, Release included.
   `SO_REUSEADDR` on POSIX, `SO_EXCLUSIVEADDRUSE` on Windows.
 - **If the bind fails, WED exits with code 2**, logs to stderr, and writes no prefs. It shows no alert, because no
   tool is running that could answer it, and a modal would hang a script.
-- **Origin check.** Any request whose `Origin` header isn't localhost gets 403. That blocks DNS rebinding from
-  browser pages. The server sends no CORS headers. X-Plane's MCP sends `*` and doesn't check Origin; don't copy that.
+- **Origin check.** Any request with an `Origin` header gets 403, as only browsers send one. So no web page can use the server, neither one from this computer nor one with
+  DNS rebinding. Claude Code sends none (seen with 2.1.358), and `wed_mcp.py` neither (decision 460). The server sends no CORS headers. X-Plane's MCP sends `*` and doesn't check Origin; don't copy that.
 - **Protocol.** Streamable HTTP with plain JSON responses: no SSE, no sessions.
   - `GET /mcp` → 405, `DELETE` → 200.
   - `initialize` echoes the client's version if it is one we accept.
@@ -83,6 +83,9 @@ compiled into every build, Release included.
   - Tools that edit directly (`inject_fixture`, `set_properties`, `set_selection`) open `"MCP: ..."` themselves and
     abort on any error, so a failed call changes nothing.
   - `execute_command` lets the menu handler own its command.
+  - **A value of a wrong type inside an argument makes jsoncpp throw** (`asInt` of a string; the schema check sees only the outer types). `WED_MCPServer::RunTool` catches that, for handlers and continuations: it drops
+    the continuations, so a gesture releases its button, aborts a command that the tool has opened, and answers `invalid_argument` with jsoncpp's text. Other state that a tool changes before it reads an argument stays changed,
+    so read the arguments first. Nothing else is caught: after a failed assert WED ends, as in a menu command (decision 461). Test: `test_errors.py`.
   - `FinishJob` checks after every tool that no command was left open. And right after the handler of a tool marked `read_only`
     WED checks that no `WED_Archive::CacheKey()` has changed. Not later: while a tool waits, a person can edit or close a document. Both are DEV asserts plus `E/MCP` log lines.
 - **`WED_Runway::PropEditCallback` splits the command.** When a runway rename changes the runway enum, it calls
@@ -171,7 +174,7 @@ compiled into every build, Release included.
 - **A widget on the map gets the mouse in both spaces** if the first point is on it (`XWin::IsContentAt`): the four tilt buttons, not what lies between them. A drag can't begin there. A `lat`/`lon` point always goes to the map. Test: `agentClicksRoundTheMap`.
 - **The mouse with `space: "full"`** inside `canvas_rect` is the same as with window pixels, for all actions. If any point is outside
   of it, the whole gesture goes through `XWin::MousePanel`, which sends a move to the first point, the press, a move to each further point and the release to the window's
-  `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit in WED's panes, as for a real click.
+  `QWindow`. Qt then finds the widget, moves the focus and so ends an open edit in a panel, as for a real click.
   - This needs the window to be active (`active` in `get_state`), as Qt only moves the focus then. In a window behind another one the click
     arrives, but an open edit stays open.
   - The reply comes one server tick later, as Qt lays out the window from the event loop.
@@ -208,7 +211,7 @@ compiled into every build, Release included.
 - **Mouse gestures go through `GUI_Window::SynthMouse`**, which calls the real `ClickDown/Drag/Up/Move` with client
   coordinates, so `BeginDefer`/`EndDefer`, mouse capture and tool dispatch behave exactly as for real events.
   - Qt doesn't see these clicks, so a synthetic press first gives the canvas Qt's focus (`XWin::FocusContent`). Without that, the focus stays in a
-    panel that was clicked before, the next click there moves nothing, and an edit in WED's panes stays open.
+    panel that was clicked before, the next click there moves nothing, and an edit in there stays open.
   - The tool sends **one event per server tick** and holds the job queue until the up.
   - **Each press needs its release, however the tool ends** (`synth_gesture` releases in its destructor). `ClickDown` calls `BeginDefer`, and until `ClickUp` all commands of all packages, Save too, only wait in a queue.
     Those that a person has given meanwhile run at the release. A Ctrl+W among them asks the person, not the agent's queued answers.
@@ -291,15 +294,17 @@ lookup, e.g. `unknown_property` lists `valid` keys and `invalid_enum_value` list
 - **Add a tool:** write a handler `void f(WED_MCPCall&, const Json::Value& args)` and push a `WED_MCPTool` in the
   group's `WED_MCP_Register*Tools`.
   - The schema is JSON text and is parsed at startup; a bad schema asserts.
-  - Mark `read_only` honestly, because DEV checks it.
+  - Mark `read_only` honestly, because DEV checks it. It means only that no document changes. A tool that can replace a file is `destructive` too, and clients then aren't told that it is read-only (`readOnlyHint`).
+    The hints are for a tool, not for a call, so that holds for `capture_screenshot` without a `path` too.
+  - Write the file at a `path` with `WED_MCP_WriteFile`: a full disk can show only when the file is closed.
   - If the tool edits a document, open one command, commit on success and abort on error.
   - Reply exactly once, or use `WED_MCP_RunLater` if the reply has to wait.
 - **Run it:** `WED --mcp --prefs=/tmp/t.prefs --xsystem=/tmp/xp`, then point the client at
   `http://127.0.0.1:8087/mcp`. The repo's `.mcp.json` does this for Claude Code. See "Connecting from Claude Code"
   below.
   - `test/mcp/` has a Python client (`wed_mcp.py`, including `launch()` for a scratch X-Plane folder) and
-    end-to-end tests: `test_phase1.py` (documents), `test_phase2.py` (map and input) and `test_phase3.py`
-    (validation and export). Each takes the path to a WED executable. `launch()` starts WED on the port in
+    end-to-end tests: `test_phase1.py` (documents), `test_phase2.py` (map and input), `test_phase3.py`
+    (validation and export) and `test_errors.py` (what the server refuses). Each takes the path to a WED executable. `launch()` starts WED on the port in
     `WED_MCP_URL` (default 8087) and refuses to go on if another WED answers there.
     Its scratch folder stays in the system's temporary folder. `test/qt/headless.sh` deletes it at the end of the run, unless `KEEP=1`.
 - **Compare two builds:** `test/mcp/test_parity.py <WED> --out DIR` drives `test/mcp/parity_package` through every map
@@ -349,5 +354,6 @@ The agent launches WED; the procedure is in CLAUDE.md. What goes wrong:
 - Property items, persisted names and enums → [wed-entities.md](wed-entities.md),
   [wed-core-services.md](wed-core-services.md).
 - Menu dispatch and focus chain → [wed-ui-panes.md](wed-ui-panes.md), [gui-framework.md](gui-framework.md).
+- What takes its clicks and keys in the panels → [qt-window-layer.md](qt-window-layer.md); the other tests of WED → [qt-tests.md](qt-tests.md).
 - Map tools, handles and the drag state machine the mouse tool drives → [wed-map-and-tce.md](wed-map-and-tce.md).
 - Library search → [wed-core-services.md](wed-core-services.md).

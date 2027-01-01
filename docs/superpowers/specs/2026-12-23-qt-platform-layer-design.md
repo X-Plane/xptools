@@ -1,12 +1,12 @@
 # Qt platform layer for WED, XGrinder and ObjView (step 1 of the Qt move)
 
 Date: 2026-12-23. Committed on `poc/qt` so work can move between machines. Revised after two adversarial reviews.
-Items marked **(call)** were proposed by Claude. Stefan approved this design, including
+Items marked **(call)** were proposed by Claude. The maintainer approved this design, including
 static linking, on 2026-12-23.
 
 ## Why
 
-Two goals (Stefan, 2026-12-23):
+Two goals (the maintainer, 2026-12-23):
 
 - Modernise WED and unify it across platforms. Today the window layer exists three times: Cocoa, Win32 and FLTK.
 - Open the door to far more visual, WYSIWYG rendering, eventually a 3D world to place objects in instead of the 2D map.
@@ -44,7 +44,7 @@ Feature parity comes first; the UX revamp comes after it.
 - Deliberate exceptions:
   - Sharper drawing on high-DPI screens. Qt 6 always scales, while WED today renders at 1x.
   - Menus, file pickers and alerts are Qt's or the OS's, so they may look slightly different.
-- Decided (Stefan):
+- Decided (the maintainer):
   - Horizontal scroll works on all platforms: it scrolls scroller panes. Panes that zoom (map, texture editor, both
     previews) ignore axis 1; today they would zoom on it. Accumulate wheel deltas into whole notches, or trackpads zoom
     far too fast.
@@ -56,7 +56,7 @@ Feature parity comes first; the UX revamp comes after it.
 
 ## Constraints
 
-- **Qt 6.12** (Stefan: "latest qt"). Minimums: macOS 14.4 (10.15 today; change it in `CMakeLists.txt` and `Info.plist.in`),
+- **Qt 6.12** (the maintainer: "latest qt"). Minimums: macOS 14.4 (10.15 today; change it in `CMakeLists.txt` and `Info.plist.in`),
   Windows 10 1809, and glibc 2.35 on Linux: Ubuntu 22.04, the current build image, as today. macOS builds need Xcode 16.
   Qt 6.12 is the last version to support Windows 10.
 - **Qt from Conan, linked statically (call).** Each tool stays one file, as today, and Mac signing does
@@ -77,13 +77,13 @@ Feature parity comes first; the UX revamp comes after it.
 
 ## Approaches
 
-**Order of work** (Stefan chose the first):
+**Order of work** (the maintainer chose the first):
 
 1. **Backend behind the existing interface, bring-up on all three platforms, then cleanup. Chosen.**
-2. Renderer first, panels alongside: reaches 3D sooner, but Stefan wants parity before a UX revamp.
+2. Renderer first, panels alongside: reaches 3D sooner, but the maintainer wants parity before a UX revamp.
 3. A new Qt application on the WED core: cleanest, but two editors to maintain until parity.
 
-**GL host** (Claude's call, put to Stefan without objection):
+**GL host** (Claude's call, put to the maintainer without objection):
 
 1. **`QOpenGLWidget` in a `QMainWindow`. Chosen.** Step 2 can put Qt panels round it. It draws into an offscreen
    framebuffer, so code that assumes framebuffer 0 must change.
@@ -237,7 +237,7 @@ release job is separate work. Their Qt versions are not released before WED's.
 
 ### Linux
 
-**Native Wayland is required, with X11 as a fallback** (Stefan). One binary does both.
+**Native Wayland is required, with X11 as a fallback** (the maintainer). One binary does both.
 
 - Qt picks the platform plugin at run time: prefer `wayland`, then `xcb`. `QT_QPA_PLATFORM` still overrides it.
 - At build time the Conan package needs `qtwayland=True`, `with_egl=True`, `with_x11=True`, `with_dbus=True` (added later, for the
@@ -258,7 +258,7 @@ release job is separate work. Their Qt versions are not released before WED's.
 - Wayland does not let an app place its windows or read global positions. Saved window sizes are restored, positions are
   not, and popups are placed relative to their window. Nothing may depend on global coordinates. Never write an unknown
   position into the scenery file: Mac and Windows users of that file would lose theirs.
-- `origin/enable_linux_wayland_support` (Marco Auer) does this for FLTK. Reuse its findings: pixel-scaled scissor and viewport,
+- `origin/enable_linux_wayland_support` does this for FLTK. Reuse its findings: pixel-scaled scissor and viewport,
   and no GL context during construction in `WED_LibraryPreviewPane`.
 
 ### Build and packaging
@@ -313,7 +313,7 @@ release job is separate work. Their Qt versions are not released before WED's.
   this layer. Cover a release inside each nested loop, a second button, Escape and close during a popup, and every shortcut
   with an empty selection and with a wrong-type selection. After each: defer level 0, no focus pane, document unchanged
   unless the command was allowed.
-- **MCP input enters above the layer being replaced**, so this list is checked by hand on each platform. Stefan will
+- **MCP input enters above the layer being replaced**, so this list is checked by hand on each platform. The maintainer will
   provide agents on a Windows and a Mac machine, reachable through Remote Control; whatever they cannot operate or judge is listed as unverified in the final
   report:
   - mouse: all buttons, wheel and horizontal scroll, drags that leave the window, a second button during a drag
@@ -327,7 +327,7 @@ release job is separate work. Their Qt versions are not released before WED's.
 
 ## Working autonomously
 
-Stefan wants this built without stopping for questions (2026-12-23): think hard, pick the most logical answer, and he reviews
+The maintainer wants this built without stopping for questions (2026-12-23): think hard, pick the most logical answer, and he reviews
 the choices in the final report.
 
 - Weigh, in this order: safety of user data, what Mac and Windows users have today, OS convention, simplicity.
@@ -335,7 +335,7 @@ the choices in the final report.
 - The final report lists every decision, the most consequential first, and everything not verified. Never report an unchecked
   item as passed.
 - Prefer choices that are easy to reverse. Keep each contested one in its own commit.
-- This covers design and implementation choices. Merging to `master`, releasing, and changing shared services stay with Stefan.
+- This covers design and implementation choices. Merging to `master`, releasing, and changing shared services stay with the maintainer.
 
 ## Notes for later steps
 

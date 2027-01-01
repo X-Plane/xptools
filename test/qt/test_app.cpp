@@ -39,6 +39,8 @@ int	PrintLook(void)
 	if (const QProxyStyle * proxy = qobject_cast<const QProxyStyle *>(style))	style = proxy->baseStyle();		// ours has no name
 	printf("look: %s, window %s, style %s\n", QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark ? "dark" : "light",
 		qPrintable(QApplication::palette().color(QPalette::Window).name()), qPrintable(style->name()));
+	for (const char * name : { "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_XCB_GL_INTEGRATION" })
+		if (qEnvironmentVariableIsSet(name)) printf("%s=%s\n", name, qgetenv(name).constData());
 	XQt_Shutdown();
 	return 0;
 }
@@ -134,6 +136,34 @@ private Q_SLOTS:
 		QVERIFY(p.waitForFinished());
 		const QByteArray out = p.readAllStandardOutput();
 		QVERIFY2(out.contains(look), out.constData());
+	}
+
+	// What XQt_Init sets for itself isn't for programs that WED starts. What the user has set is.
+	void variablesForOtherPrograms_data()
+	{
+		QTest::addColumn<bool>("users");
+		QTest::newRow("ours") << false;
+		QTest::newRow("the user's") << true;
+	}
+
+	void variablesForOtherPrograms()
+	{
+		QFETCH(bool, users);
+		const QString platform = QGuiApplication::platformName();
+		QProcess p;
+		QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+		for (const char * name : { "QT_QPA_PLATFORM", "QT_QPA_PLATFORMTHEME", "QT_XCB_GL_INTEGRATION" }) env.remove(name);
+		if (users) env.insert("QT_QPA_PLATFORM", platform);
+		if (users) env.insert("QT_XCB_GL_INTEGRATION", "xcb_egl");
+		p.setProcessEnvironment(env);
+		p.setProcessChannelMode(QProcess::ForwardedErrorChannel);
+		p.start(QCoreApplication::applicationFilePath(), { "--print-look" });
+		QVERIFY(p.waitForFinished());
+		const QByteArray out = p.readAllStandardOutput();
+		QVERIFY2(out.contains("look: "), out.constData());
+		QCOMPARE(out.contains("\nQT_QPA_PLATFORM="), users);
+		QCOMPARE(out.contains("\nQT_XCB_GL_INTEGRATION=xcb_egl\n"), users);
+		QCOMPARE(out.count("\nQT_"), users ? 2 : 0);
 	}
 
 	void checksCanBeSeen_data()

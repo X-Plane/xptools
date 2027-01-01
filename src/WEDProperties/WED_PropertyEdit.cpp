@@ -35,11 +35,20 @@ bool	WED_ReadProperty(WED_Thing * t, const string& name, WED_PropertyCell& out)
 	return true;
 }
 
+// Road files call a road without sidewalks "local/wet" or "hwy_4/city/wet"
+static string	RoadLabel(const string& name)
+{
+	const string wet = "/wet";
+	const size_t end = name.size() - min(name.size(), wet.size());
+	return name.compare(end, string::npos, wet) == 0 ? name.substr(0, end) + " <no sidewalk>" : name;
+}
+
 static string	Label(const IPropertyObject * t, const WED_PropertyCell& cell, int value)
 {
 	string label;
 	if (value >= 0 || cell.info.prop_kind == prop_RoadType)	// else unknown, and most properties can't take that
 		t->GetNthPropertyDictItem(cell.index, value, label);
+	if (cell.info.prop_kind == prop_RoadType) return RoadLabel(label);
 	return label;
 }
 
@@ -84,6 +93,8 @@ void	WED_PropertyChoices(const IPropertyObject * t, const WED_PropertyCell& cell
 	out.clear();
 	if (cell.info.prop_kind != prop_Enum && cell.info.prop_kind != prop_EnumSet && cell.info.prop_kind != prop_RoadType) return;
 	t->GetNthPropertyDict(cell.index, out);
+	if (cell.info.prop_kind == prop_RoadType)
+		for (auto& choice : out) choice.second.first = RoadLabel(choice.second.first);
 	if (cell.info.prop_kind == prop_EnumSet && cell.info.exclusive) out.insert(make_pair(0, make_pair(string("None"), true)));
 }
 
@@ -132,7 +143,7 @@ void	WED_AfterWriting(std::function<void(void)> then, bool first)
 
 struct Writing {
 	Writing()	{ sWriting = true; }
-	~Writing()	{ sWriting = false; sAfterWriting.clear(); }		// that isn't empty only after an exception
+	~Writing()	{ sWriting = false; sAfterWriting.clear(); }		// not empty only after an exception. WED doesn't survive that, only the test writeEndsWithException.
 };
 
 static bool	IsNone(const PropertyVal_t& val)
