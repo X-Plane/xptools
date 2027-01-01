@@ -468,7 +468,8 @@ private Q_SLOTS:
 #include "unzip.h"
 
 // When a window has drawn its first frame
-std::chrono::steady_clock::time_point	DrawnAt(const GUI_Window& window);
+std::chrono::steady_clock::time_point	DrawnAt(GUI_Window& window);
+void	DrawnEarlier(GUI_Window& window, std::chrono::steady_clock::duration by);		// as if it was so much longer ago
 
 // Answers to dialogs. The save prompts take theirs from the list, then "discard".
 inline int			sSavePrompts = 0;
@@ -2097,6 +2098,7 @@ class RunningWEDTests : public QObject {
 		content->update();
 		QVERIFY(QTest::qWaitFor([&] { return paints.count > 0; }));
 	}
+	[[nodiscard]] static bool	SystemHasAnswered(const Doc& doc, int ms);
 	void	WaitUntilOpened(const Doc& doc);
 
 	// An airport with a bit of everything that the tests need

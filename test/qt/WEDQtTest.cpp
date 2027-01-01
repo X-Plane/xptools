@@ -134,12 +134,13 @@ static void		SayRow(void)
 		QVERIFY2(said.contains("--cache=<folder>"), said);
 		QVERIFY(!dir.exists("wed.prefs") && !dir.exists("cache/wed_file_cache"));
 	}
-static std::chrono::steady_clock::time_point	ReadDrawnAt(const GUI_Window& window);
+static std::chrono::steady_clock::time_point&	DrawnAtOf(GUI_Window& window);
 template<std::chrono::steady_clock::time_point GUI_Window::* M> struct ExposeDrawnAt {
-	friend std::chrono::steady_clock::time_point	ReadDrawnAt(const GUI_Window& window)	{ return window.*M; }
+	friend std::chrono::steady_clock::time_point&	DrawnAtOf(GUI_Window& window)	{ return window.*M; }
 };
 template struct ExposeDrawnAt<&GUI_Window::mDrawnAt>;
-std::chrono::steady_clock::time_point	DrawnAt(const GUI_Window& window)		{ return ReadDrawnAt(window); }
+std::chrono::steady_clock::time_point	DrawnAt(GUI_Window& window)					{ return DrawnAtOf(window); }
+void	DrawnEarlier(GUI_Window& window, std::chrono::steady_clock::duration by)	{ DrawnAtOf(window) -= by; }
 static const bool	sKeep = !QStringList({ "", "0" }).contains(qEnvironmentVariable("KEEP"));	// the scratch folder stays, with the packages of failed tests in "failed"
 static bool			sFinished = false;		// not so if something calls exit()
 static int			sFailed = 1;			// also if WED ends before the tests have run
